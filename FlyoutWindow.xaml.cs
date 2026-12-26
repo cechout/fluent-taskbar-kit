@@ -207,6 +207,7 @@ namespace FluentTaskbarKit
         private UISettings? _uiSettings;
 
         private readonly double _widthDip;
+        private readonly UIElement? _rootFooter; // the footer of the root page, see ShowFooter
         private ElementTheme _theme = ElementTheme.Default;
 
         // the content builds on the first activation only, so the first open measures it off screen first
@@ -416,15 +417,8 @@ namespace FluentTaskbarKit
             PageHost.Children.Add(root.Root);
             PageHost.SizeChanged += PageHost_SizeChanged;
 
-            if (footer != null)
-            {
-                FooterPresenter.Content = footer;
-                FooterBorder.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                BodySurface.CornerRadius = new CornerRadius(7);
-            }
+            _rootFooter = footer;
+            ShowFooter(footer, animate: false);
 
             _appWindow = this.AppWindow;
             _appWindow.IsShownInSwitchers = false;
@@ -668,6 +662,8 @@ namespace FluentTaskbarKit
             public required ContentPresenter Presenter { get; init; }
             public required ScrollViewer Scroller { get; init; }
             public FlyoutPageHeader? Header { get; init; }
+            public FrameworkElement? Top { get; init; }
+            public Border? TopLine { get; init; }
 
             // what had the focus when the next page opened over this one, focused again on the way back
             public UIElement? ReturnFocus { get; set; }
@@ -699,6 +695,7 @@ namespace FluentTaskbarKit
 
             from.Page?.RaiseShownChanged(false);
             page.RaiseShownChanged(true);
+            ShowFooter(page.Footer ?? _rootFooter, animate: IsOpen);
             ChangePage(from, to, forward: true);
 
             // the focus moves into the page, as on a page of the Windows quick settings
@@ -718,6 +715,7 @@ namespace FluentTaskbarKit
 
             from.Page?.RaiseShownChanged(false);
             to.Page?.RaiseShownChanged(true);
+            ShowFooter(to.Page?.Footer ?? _rootFooter, animate: IsOpen);
             ChangePage(from, to, forward: false);
 
             var focus = to.ReturnFocus;
@@ -738,10 +736,12 @@ namespace FluentTaskbarKit
             };
 
             // held at the body height of its card by UpdateCardHeight, top aligned while the card moves to it
+            // rows: the header, the fixed top of the page, the scrolling content
             var root = new Grid { VerticalAlignment = VerticalAlignment.Top };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            Grid.SetRow(scroller, 1);
+            Grid.SetRow(scroller, 2);
             root.Children.Add(scroller);
 
             // after the scroll viewer, so the line under the header lies over the content
@@ -753,10 +753,35 @@ namespace FluentTaskbarKit
                 root.Children.Add(header);
             }
 
+            // the fixed top takes the scroll line from the header, since the content scrolls under it
+            Grid? top = null;
+            Border? topLine = null;
+            if (page?.Top is UIElement topContent)
+            {
+                // a page shown before still holds it in the layer of that visit
+                if (VisualTreeHelper.GetParent(topContent) is Panel previous) previous.Children.Remove(topContent);
+
+                topLine = FlyoutPageHeader.CreateLine();
+                top = new Grid();
+                top.Children.Add(topContent);
+                top.Children.Add(topLine);
+                Grid.SetRow(top, 1);
+                root.Children.Add(top);
+            }
+
             // the page slides and fades on its own visual
             ElementCompositionPreview.SetIsTranslationEnabled(root, true);
 
-            var layer = new PageLayer { Page = page, Root = root, Presenter = presenter, Scroller = scroller, Header = header };
+            var layer = new PageLayer
+            {
+                Page = page,
+                Root = root,
+                Presenter = presenter,
+                Scroller = scroller,
+                Header = header,
+                Top = top,
+                TopLine = topLine
+            };
 
             // the content grew or shrank while shown (a section showed up, a label took a second line); the card
             // follows, unless the app sets its height
@@ -902,6 +927,29 @@ namespace FluentTaskbarKit
             ResetLayerVisual(root);
 
             shown.Page?.RaiseShownChanged(false);
+            ShowFooter(_rootFooter, animate: false);
+        }
+
+        // the footer of the shown page, else the one of the flyout; fades in with the page that brings it
+        private void ShowFooter(UIElement? footer, bool animate)
+        {
+            if (ReferenceEquals(FooterPresenter.Content, footer)) return;
+
+            FooterPresenter.Content = footer;
+            FooterBorder.Visibility = footer != null ? Visibility.Visible : Visibility.Collapsed;
+            BodySurface.CornerRadius = footer != null ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(7);
+
+            var visual = ElementCompositionPreview.GetElementVisual(FooterPresenter);
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 1f;
+            if (!animate || !_isCardWindow) return;
+
+            var compositor = visual.Compositor;
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0f, 0f);
+            fade.InsertKeyFrame(1f, 1f, compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3f, 1f), new Vector2(2f / 3f, 1f)));
+            fade.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
+            visual.StartAnimation("Opacity", fade);
         }
 
         // the pages slide inside the body, never over the card edges
@@ -1442,7 +1490,9 @@ namespace FluentTaskbarKit
 
                 double bodyDip = ((heightPx - (2 * strokePx)) / scale) - footerDip;
                 layer.Root.Height = Math.Max(0, bodyDip);
-                layer.Header?.ShowLine(naturalDip > bodyDip + 0.5);
+                bool isScrolling = naturalDip > bodyDip + 0.5;
+                if (layer.TopLine != null) layer.TopLine.Visibility = isScrolling ? Visibility.Visible : Visibility.Collapsed;
+                else layer.Header?.ShowLine(isScrolling);
             }
 
             if (animate && _isCardWindow && heightPx != _cardHeightPx)
@@ -1471,6 +1521,12 @@ namespace FluentTaskbarKit
             {
                 layer.Header.Measure(available);
                 height += layer.Header.DesiredSize.Height;
+            }
+
+            if (layer.Top != null)
+            {
+                layer.Top.Measure(available);
+                height += layer.Top.DesiredSize.Height;
             }
 
             layer.Presenter.Measure(available);
