@@ -758,9 +758,6 @@ namespace FluentTaskbarKit
             Border? topLine = null;
             if (page?.Top is UIElement topContent)
             {
-                // a page shown before still holds it in the layer of that visit
-                if (VisualTreeHelper.GetParent(topContent) is Panel previous) previous.Children.Remove(topContent);
-
                 topLine = FlyoutPageHeader.CreateLine();
                 top = new Grid();
                 top.Children.Add(topContent);
@@ -895,7 +892,18 @@ namespace FluentTaskbarKit
         {
             ResetLayerVisual(layer);
             layer.Root.Visibility = Visibility.Collapsed;
-            if (remove) PageHost.Children.Remove(layer.Root);
+            if (!remove) return;
+
+            PageHost.Children.Remove(layer.Root);
+            ReleaseLayer(layer);
+        }
+
+        // a page keeps its content for the next visit, which puts it into a new layer; the dropped layer lets go of
+        // it first, since an element under two parents hangs the app
+        private static void ReleaseLayer(PageLayer layer)
+        {
+            layer.Presenter.Content = null;
+            if (layer.Top is Panel top) top.Children.Clear();
         }
 
         private static void ResetLayerVisual(PageLayer layer)
@@ -918,6 +926,7 @@ namespace FluentTaskbarKit
             while (_layers.Count > 1)
             {
                 PageHost.Children.Remove(_layers[^1].Root);
+                ReleaseLayer(_layers[^1]);
                 _layers.RemoveAt(_layers.Count - 1);
             }
 
@@ -950,6 +959,37 @@ namespace FluentTaskbarKit
             fade.InsertKeyFrame(1f, 1f, compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3f, 1f), new Vector2(2f / 3f, 1f)));
             fade.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
             visual.StartAnimation("Opacity", fade);
+        }
+
+        // a part of the shown page takes the place of another, a tab of the page: it slides in from the side of the
+        // change as a page does, and the card moves to the new height; collapse the old part first
+        public void SlideIn(UIElement element, bool forward)
+        {
+            if (!IsOpen || !_isPlaced || !_isCardWindow)
+            {
+                UpdateCardHeight(animate: false);
+                return;
+            }
+
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var compositor = visual.Compositor;
+            var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3f, 1f), new Vector2(2f / 3f, 1f));
+            float direction = forward ? 1f : -1f;
+
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0f, 0f);
+            fade.InsertKeyFrame(1f, 1f, easing);
+            fade.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
+            visual.StartAnimation("Opacity", fade);
+
+            var slide = compositor.CreateVector3KeyFrameAnimation();
+            slide.InsertKeyFrame(0f, new Vector3(direction * PageSlideOffsetDip, 0, 0));
+            slide.InsertKeyFrame(1f, Vector3.Zero, easing);
+            slide.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
+            visual.StartAnimation("Translation", slide);
+
+            UpdateCardHeight(animate: true);
         }
 
         // the pages slide inside the body, never over the card edges
@@ -1576,6 +1616,8 @@ namespace FluentTaskbarKit
         // region is lifted meanwhile and the shadow stretched, see SetCardHeight
         private void AnimateCardHeight(int heightPx)
         {
+            if (_isHeightAnimating && _heightFrame == null && heightPx == _heightToPx) return;
+
             _heightFrame = null;
             _heightFromPx = _cardHeightPx;
             _heightToPx = heightPx;
