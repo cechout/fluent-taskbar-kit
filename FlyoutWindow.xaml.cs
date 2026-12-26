@@ -5,6 +5,7 @@ using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading.Tasks;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
@@ -919,6 +920,7 @@ namespace FluentTaskbarKit
         // the flyout opens on the root page again once it hid, as the Windows quick settings do
         private void ReturnToRoot()
         {
+            _dialog?.Hide();
             CompletePageChange();
             if (_layers.Count < 2) return;
 
@@ -960,6 +962,27 @@ namespace FluentTaskbarKit
             fade.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
             visual.StartAnimation("Opacity", fade);
         }
+
+        // a ContentDialog centered on the card, its smoke over the whole card: shown over the window it would center on
+        // the window, which is taller than the card, and only the card shows; a hide of the flyout closes it
+        public async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+        {
+            _dialog?.Hide();
+            _dialog = dialog;
+            DialogHost.Children.Add(dialog);
+
+            try
+            {
+                return await dialog.ShowAsync(ContentDialogPlacement.InPlace);
+            }
+            finally
+            {
+                DialogHost.Children.Remove(dialog);
+                if (_dialog == dialog) _dialog = null;
+            }
+        }
+
+        private ContentDialog? _dialog;
 
         // a part of the shown page takes the place of another, a tab of the page: it slides in from the side of the
         // change as a page does, and the card moves to the new height; collapse the old part first
