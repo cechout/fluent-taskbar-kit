@@ -106,6 +106,9 @@
                     Visibility="Collapsed">
                     <ContentPresenter x:Name="FooterPresenter" />
                 </Border>
+
+                <!--  a dialog over the whole card, see ShowDialogAsync  -->
+                <Grid x:Name="DialogHost" Grid.RowSpan="2" />
             </Grid>
         </Border>
     </Grid>
