@@ -129,6 +129,10 @@ namespace FluentTaskbarKit.Taskbar
         private bool _embedGaveUp;
         public bool IsEmbedded => _isEmbedded;
 
+        // embedded and with room on its taskbar, so a flyout can line up with it; false while the task buttons leave no
+        // room or the widget found no taskbar to sit on
+        public bool IsShownOnTaskbar => _isEmbedded && !_isOrphaned && HasLength(_currentScreenRect) && !_isContentFadedOut;
+
         // only on a window a rebuild creates (and on a follower):
         // - skips the startup animation
         // - reopens an interrupted flyout
