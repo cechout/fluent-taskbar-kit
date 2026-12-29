@@ -92,7 +92,17 @@
                     Grid.Row="0"
                     Background="{ThemeResource FlyoutBodyBackground}"
                     CornerRadius="7,7,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <Grid x:Name="PageHost" />
+
+                    <!--  the shelf: a section on the body over the footer that stays while the pages change, see Shelf  -->
+                    <ContentPresenter
+                        x:Name="ShelfPresenter"
+                        Grid.Row="1"
+                        Visibility="Collapsed" />
                 </Grid>
 
                 <!--  footer; (collapsed for a flyout without one)  -->

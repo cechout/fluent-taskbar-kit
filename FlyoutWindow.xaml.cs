@@ -190,6 +190,7 @@ namespace FluentTaskbarKit
         // --- placement ---
         // in dip
         public const int FlyoutMarginDip = 12; // to the taskbar and to the screen edges
+        public const int BesideGapDip = 12; // between a flyout opened beside another one and that one (first cut)
 
         // the window is the card plus a transparent margin the shadow falls into, on every side; larger below the
         // card when no taskbar is there to cut the shadow, so it fades out in full
@@ -330,6 +331,30 @@ namespace FluentTaskbarKit
         // asked when the window loses the focus; true keeps the flyout open (a click on what toggles it, which closes
         // it itself)
         public Func<bool>? KeepOpenOnDeactivation { get; set; }
+
+        // the flyout this one opens beside instead of at the taskbar: left of its card with the bottom edges in line, or
+        // right of it where the left has no room, and out from under it; it shows without taking the focus, so the
+        // other one stays the active flyout until this one is clicked
+        public FlyoutWindow? Beside { get; set; }
+
+        private bool _isPreloading; // shown off screen by Preload until the content has loaded
+
+        // a section on the body over the footer that stays put while the pages slide and the card changes height, as
+        // the footer does, on every page (a status row); it brings its own line, if it wants one
+        public UIElement? Shelf
+        {
+            get => ShelfPresenter.Content as UIElement;
+            set
+            {
+                ShelfPresenter.Content = value;
+                ShelfPresenter.Visibility = value != null ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        // the card on screen in px, of the last placement
+        public RectInt32 CardScreenRect => new(
+            _windowRect.X + _shadowCardRectPx.X, _windowRect.Y + _shadowCardRectPx.Y,
+            _shadowCardRectPx.Width, _shadowCardRectPx.Height);
 
         // whether the flyout applies a Windows transparency change itself; an app that rebuilds its windows on it
         // turns this off and calls RefreshBackdrop
@@ -494,6 +519,17 @@ namespace FluentTaskbarKit
 
         // === open and hide ===
 
+        // loads the content off screen and hides again, so the first open slides in at once instead of waiting for
+        // the content to be built and measured
+        public void Preload()
+        {
+            if (_isContentLoaded || IsOpen || _isOpenPending || _isPreloading) return;
+
+            _isPreloading = true;
+            _appWindow.MoveAndResize(new RectInt32(-32000, -32000, 400, 400));
+            _appWindow.Show(false);
+        }
+
         public void ShowFlyout()
         {
             if (IsOpen) return;
@@ -503,6 +539,12 @@ namespace FluentTaskbarKit
                 // off screen until RootGrid_Loaded can measure the body; a card of the requested height opens at once
                 _isOpenPending = true;
                 _appWindow.MoveAndResize(new RectInt32(-32000, -32000, 400, 400));
+                if (Beside != null)
+                {
+                    _appWindow.Show(false);
+                    return;
+                }
+
                 _appWindow.Show();
                 Activate();
                 return;
@@ -516,6 +558,9 @@ namespace FluentTaskbarKit
             if (_isHiding || !_appWindow.IsVisible) return;
             _isHiding = true;
             Closing?.Invoke();
+
+            // the focus goes back to the flyout this one opened beside, so that one still closes on a click elsewhere
+            if (Beside is { IsOpen: true } other && GetForegroundWindow() == _hwnd) other.Activate();
 
             SlideOut(() =>
             {
@@ -606,6 +651,16 @@ namespace FluentTaskbarKit
             Opening?.Invoke();
             PrepareSlideIn();
 
+            if (Beside != null)
+            {
+                // under the other flyout, which keeps the focus
+                _appWindow.Show(false);
+                SetWindowPos(_hwnd, Beside._hwnd, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                SlideIn();
+                OpenChanged?.Invoke(true);
+                return;
+            }
+
             _appWindow.Show();
             EnsureBehindTaskbarZOrder();
             Activate();
@@ -621,8 +676,14 @@ namespace FluentTaskbarKit
 
             if (_isOpenPending)
             {
+                _isPreloading = false;
                 _isOpenPending = false;
                 OpenAtAnchor();
+            }
+            else if (_isPreloading)
+            {
+                _isPreloading = false;
+                _appWindow.Hide();
             }
         }
 
@@ -1330,6 +1391,8 @@ namespace FluentTaskbarKit
         // moment, which reads as a jitter)
         private Placement ComputePlacement()
         {
+            if (Beside != null) return ComputeBesidePlacement(Beside);
+
             var anchor = AnchorProvider?.Invoke() ?? DefaultAnchor();
             var bar = anchor.Taskbar;
             var edge = anchor.Edge;
@@ -1419,6 +1482,30 @@ namespace FluentTaskbarKit
             return new Placement(
                 new RectInt32(x, stripTop, width, stripBottom - stripTop), edge, scale, anchor.TaskbarHwnd,
                 anchorPx, growsDown, Math.Min(maxHeight, room), tallest);
+        }
+
+        // beside the card of the other flyout, see Beside: the bottom edges in line (inside the work area), the card
+        // growing up by at most the work area; the edge is the side of the other card, so the card slides out from
+        // under it
+        private Placement ComputeBesidePlacement(FlyoutWindow other)
+        {
+            var card = other.CardScreenRect;
+            double scale = other.Scale;
+            var work = DisplayArea.GetFromRect(card, DisplayAreaFallback.Primary).WorkArea;
+
+            int margin = Px(FlyoutMarginDip, scale);
+            int gap = Px(BesideGapDip, scale);
+            int width = Px(_widthDip, scale);
+
+            bool isLeft = card.X - gap - width >= work.X + margin;
+            int x = isLeft ? card.X - gap - width : card.X + card.Width + gap;
+            int top = work.Y + margin;
+            int bottom = Math.Min(work.Y + work.Height - margin, card.Y + card.Height);
+            int maxHeight = Math.Max(Px(MinCardHeightDip, scale), bottom - top);
+
+            return new Placement(
+                new RectInt32(x, bottom - maxHeight, width, maxHeight), isLeft ? FlyoutEdge.Right : FlyoutEdge.Left, scale,
+                other._placement.TaskbarHwnd, maxHeight, false, maxHeight, maxHeight);
         }
 
         // the notification area end of the primary taskbar; the taskbar is the side the work area is inset from (an
@@ -1547,7 +1634,7 @@ namespace FluentTaskbarKit
                 // rounded up and with the stroke in whole pixels, as layout rounding draws it, so the body never
                 // falls a pixel short and scrolls
                 double naturalDip = MeasureLayerHeightDip(layer);
-                double footerDip = MeasureFooterHeightDip();
+                double footerDip = MeasureFooterHeightDip() + MeasureShelfHeightDip();
                 heightPx = (int)Math.Ceiling((naturalDip + footerDip) * scale) + (2 * strokePx);
                 heightPx = Math.Min(heightPx, _placement.MaxCardHeight);
 
@@ -1594,6 +1681,14 @@ namespace FluentTaskbarKit
 
             layer.Presenter.Measure(available);
             return height + layer.Presenter.DesiredSize.Height;
+        }
+
+        private double MeasureShelfHeightDip()
+        {
+            if (ShelfPresenter.Visibility != Visibility.Visible) return 0;
+
+            ShelfPresenter.Measure(new Size(_widthDip - (2 * CardBorderDip), double.PositiveInfinity));
+            return ShelfPresenter.DesiredSize.Height;
         }
 
         private double MeasureFooterHeightDip()
