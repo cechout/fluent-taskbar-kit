@@ -23,12 +23,12 @@
             <!--  name and tooltip set in code, from FlyoutWindow.BackButtonName  -->
             <Button
                 x:Name="BackButton"
-                Width="{StaticResource FlyoutBarIconButtonWidth}"
-                Height="{StaticResource FlyoutBarButtonHeight}"
+                Width="40"
+                Height="40"
                 Padding="0"
                 Click="BackButton_Click"
                 Style="{StaticResource SubtleBarButtonStyle}">
-                <FontIcon FontSize="{StaticResource FlyoutBarIconSize}" Glyph="&#xE72B;" />
+                <FontIcon FontSize="16" Glyph="&#xE72B;" />
             </Button>
 
             <TextBlock
