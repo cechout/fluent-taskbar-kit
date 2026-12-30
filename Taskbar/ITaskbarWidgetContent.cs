@@ -66,7 +66,7 @@ namespace FluentTaskbarKit.Taskbar
         // the windows are rebuilt (TaskbarWidgetHost.Recreate) and the content state is kept for the new ones
         void OnRebuilding();
 
-        // no window shows the content state any more; the next CreateContent starts from scratch
+        // no window shows the content state from here on; the next CreateContent starts from scratch
         void OnReleased();
 
         // what hangs off the widget (its flyout) goes, before the widget moves or closes

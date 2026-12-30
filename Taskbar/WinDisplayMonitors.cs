@@ -102,6 +102,7 @@ namespace FluentTaskbarKit.Taskbar
 
 
         // === win32 api imports ===
+
         // DllImport, not LibraryImport; the fixed length strings marshal by value
 
         private const uint MONITORINFOF_PRIMARY = 1;

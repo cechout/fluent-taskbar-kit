@@ -42,7 +42,7 @@
         </Grid>
 
         <!--
-            the line under the header, edge to edge and over the first pixel row of the content, only while the
+            the line under the page header, edge to edge and over the first pixel row of the content, only while the
             content scrolls (as the separator under the title row of FluentSensors)
         -->
         <Border

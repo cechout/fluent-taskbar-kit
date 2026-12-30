@@ -216,7 +216,7 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
-        // no window shows the content state any more
+        // no window shows the content state from here on
         internal void Release()
         {
             Generation++;
