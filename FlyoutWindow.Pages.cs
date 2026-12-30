@@ -111,9 +111,9 @@ namespace FluentTaskbarKit
 
         // a part of the shown page takes the place of another, a tab of the page: it slides in from the side of the
         // change as a page does, and the card moves to the new height; collapse the part it replaces first
-        public void SlideIn(UIElement element, bool forward)
+        public void SlideInPart(UIElement element, bool forward)
         {
-            if (!IsOpen || !_isPlaced || !_isCardWindow)
+            if (!IsOpen || !_isPlaced || !_isPlacedAsCardWindow)
             {
                 UpdateCardHeight(animate: false);
                 return;
@@ -246,7 +246,7 @@ namespace FluentTaskbarKit
             to.Root.Visibility = Visibility.Visible;
             to.Root.IsHitTestVisible = true;
 
-            if (!IsOpen || !_isPlaced || !_isCardWindow)
+            if (!IsOpen || !_isPlaced || !_isPlacedAsCardWindow)
             {
                 LeaveLayer(from, removeFrom);
                 if (_isPlaced) UpdateCardHeight(animate: false);
@@ -376,7 +376,7 @@ namespace FluentTaskbarKit
             var visual = ElementCompositionPreview.GetElementVisual(FooterPresenter);
             visual.StopAnimation("Opacity");
             visual.Opacity = 1f;
-            if (!animate || !_isCardWindow) return;
+            if (!animate || !_isPlacedAsCardWindow) return;
 
             AnimateOpacity(visual, 0f, 1f, PageTransitionMs, EaseOutCubic(visual.Compositor));
         }

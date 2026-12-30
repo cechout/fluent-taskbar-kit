@@ -101,6 +101,7 @@ namespace FluentTaskbarKit
             }
             catch
             {
+                // no theme to read while the content is torn down; dark, the default of the flyout
                 return false;
             }
         }
@@ -232,7 +233,7 @@ namespace FluentTaskbarKit
             UpdateSolidBackground();
 
             // a retired link switches the construction, which moves the window around the card
-            if (_isPlaced && _isCardWindow != UsesCardWindow)
+            if (_isPlaced && _isPlacedAsCardWindow != UsesCardWindow)
             {
                 ApplyPlacement(ComputePlacement());
             }
@@ -340,7 +341,10 @@ namespace FluentTaskbarKit
             {
                 ElementCompositionPreview.SetElementChildVisual(FlyoutBackdropHost, null);
             }
-            catch { }
+            catch
+            {
+                // the visual stays under its host; the link is retired all the same
+            }
 
             RetireLink(link);
         }

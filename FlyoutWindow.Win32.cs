@@ -91,6 +91,9 @@ namespace FluentTaskbarKit
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, uint dwAttribute, ref int pvAttribute, uint cbAttribute);
 
+        // the window class of the primary taskbar
+        private const string TaskbarClassName = "Shell_TrayWnd";
+
         // window messages; (the low four bits of a WM_SYSCOMMAND wParam are used by the system, SC_MASK drops them)
         private const uint WM_NCCALCSIZE = 0x0083;
         private const uint WM_SYSCOMMAND = 0x0112;

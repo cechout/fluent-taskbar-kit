@@ -76,7 +76,7 @@ namespace FluentTaskbarKit
 
             PlayContentFade(_isSlideTurningAround ? null : EnterFadeStartOpacity, EnterFadeEndOpacity, EnterAnimationDurationMs, easing);
 
-            if (_isCardWindow)
+            if (_isPlacedAsCardWindow)
             {
                 PlayCardSlide(_isSlideTurningAround ? null : _slideDirection * OpenSlideDistanceDip, Vector3.Zero, EnterAnimationDurationMs, easing);
             }
@@ -94,7 +94,7 @@ namespace FluentTaskbarKit
 
             PlayContentFade(null, ExitFadeEndOpacity, ExitAnimationDurationMs, easing);
 
-            if (_isCardWindow)
+            if (_isPlacedAsCardWindow)
             {
                 PlayCardSlide(null, _slideDirection * ExitSlideDistanceDip, ExitAnimationDurationMs, easing);
             }

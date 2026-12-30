@@ -51,7 +51,7 @@ namespace FluentTaskbarKit
         private Action<double>? _heightFrame;
 
         // the construction the current geometry was placed for, see UsesCardWindow
-        private bool _isCardWindow;
+        private bool _isPlacedAsCardWindow;
 
         // the window on screen, in px; set by MoveWindow
         private RectInt32 _windowRect;
@@ -219,7 +219,15 @@ namespace FluentTaskbarKit
                 ? new RectInt32(bar.X, workBottom, bar.Width, 0)
                 : new RectInt32(workRight, bar.Y, 0, bar.Height);
 
-            return new FlyoutAnchor(FindWindow("Shell_TrayWnd", null), bar, edge, target, ScaleAt(work));
+            return new FlyoutAnchor(FindWindow(TaskbarClassName, null), bar, edge, target, ScaleAt(work));
+        }
+
+        // places the window for the anchor now; the card slides toward the taskbar edge of that placement
+        private void PlaceAtAnchor()
+        {
+            var placement = ComputePlacement();
+            _slideDirection = SlideDirectionOf(placement.Edge);
+            ApplyPlacement(placement);
         }
 
         // the window around the card: on the card construction the strip, grown by the shadow margin, the larger one
@@ -231,16 +239,16 @@ namespace FluentTaskbarKit
             var strip = placement.Strip;
 
             _placement = placement;
-            _isCardWindow = UsesCardWindow;
-            _cardShadowMarginPx = _isCardWindow ? Px(CardShadowMarginDip, scale) : 0;
-            _cardShadowBottomPx = !_isCardWindow ? 0 : Px(
+            _isPlacedAsCardWindow = UsesCardWindow;
+            _cardShadowMarginPx = _isPlacedAsCardWindow ? Px(CardShadowMarginDip, scale) : 0;
+            _cardShadowBottomPx = !_isPlacedAsCardWindow ? 0 : Px(
                 placement.Edge == FlyoutEdge.Bottom ? CardShadowMarginDip : CardShadowFalloffMarginDip, scale);
             _shadowScale = scale;
             _isPlaced = true;
 
             PlacementChanged?.Invoke();
 
-            if (_isCardWindow)
+            if (_isPlacedAsCardWindow)
             {
                 MoveWindow(new RectInt32(
                     strip.X - _cardShadowMarginPx,
@@ -294,7 +302,7 @@ namespace FluentTaskbarKit
             var strip = _placement.Strip;
             int cardY = _placement.GrowsDown ? _placement.AnchorPx : _placement.AnchorPx - heightPx;
 
-            if (!_isCardWindow)
+            if (!_isPlacedAsCardWindow)
             {
                 MoveWindow(new RectInt32(strip.X, strip.Y + cardY, strip.Width, heightPx));
                 FlyoutRootBorder.Margin = new Thickness(0);
@@ -362,7 +370,7 @@ namespace FluentTaskbarKit
                 else layer.Header?.ShowLine(isScrolling);
             }
 
-            if (animate && _isCardWindow && heightPx != _cardHeightPx)
+            if (animate && _isPlacedAsCardWindow && heightPx != _cardHeightPx)
             {
                 AnimateCardHeight(heightPx);
                 return;
@@ -413,7 +421,12 @@ namespace FluentTaskbarKit
             _heightFromPx = _cardHeightPx;
             _heightToPx = heightPx;
             _heightClock.Restart();
+            StartCardHeightAnimation();
+        }
 
+        // starts the frame steps of a height change, unless one runs; the window region is lifted meanwhile
+        private void StartCardHeightAnimation()
+        {
             if (_isHeightAnimating) return;
 
             _isHeightAnimating = true;

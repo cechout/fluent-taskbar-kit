@@ -268,10 +268,12 @@ namespace FluentTaskbarKit
                 long newClassStyle = classStyle.ToInt64() & ~CS_DROPSHADOW;
                 SetClassLongPtr(_hwnd, GCL_STYLE, new IntPtr(newClassStyle));
             }
-            catch { }
+            catch
+            {
+                // the class style stays; the shadow policy turns the DWM shadow off as well
+            }
 
-            // the frame is calculated again with the new styles
-            SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            ApplyFrameChange();
 
             // win32 hooks; WM_NCCALCSIZE drops the 8px titlebar stripe, WM_SYSCOMMAND blocks moving
             _messageMonitor = new WindowMessageMonitor(_hwnd);
@@ -387,9 +389,7 @@ namespace FluentTaskbarKit
         {
             if (!_isPlaced && !_isContentLoaded && CardHeightRequest == null) return;
 
-            var placement = ComputePlacement();
-            _slideDirection = SlideDirectionOf(placement.Edge);
-            ApplyPlacement(placement);
+            PlaceAtAnchor();
         }
 
         // the card at the height the app asks for now, see CardHeightRequest
@@ -401,7 +401,7 @@ namespace FluentTaskbarKit
         // the window level construction jumps, one step at 1
         public void AnimateHeight(Action<double> step)
         {
-            if (!_isPlaced || !_isCardWindow || !_appWindow.IsVisible)
+            if (!_isPlaced || !_isPlacedAsCardWindow || !_appWindow.IsVisible)
             {
                 StopCardHeightAnimation();
                 step(1.0);
@@ -411,11 +411,7 @@ namespace FluentTaskbarKit
 
             _heightFrame = step;
             _heightClock.Restart();
-            if (_isHeightAnimating) return;
-
-            _isHeightAnimating = true;
-            SetCardWindowRegion(null);
-            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnCardHeightFrame;
+            StartCardHeightAnimation();
         }
 
         // applies the Windows transparency state again, see FollowsTransparency
@@ -445,9 +441,7 @@ namespace FluentTaskbarKit
         // shows it at the final place; a reopen during the close turns around where the card is instead
         private void OpenAtAnchor()
         {
-            var placement = ComputePlacement();
-            _slideDirection = SlideDirectionOf(placement.Edge);
-            ApplyPlacement(placement);
+            PlaceAtAnchor();
 
             Opening?.Invoke();
             PrepareSlideIn();
@@ -456,7 +450,7 @@ namespace FluentTaskbarKit
             {
                 // under the other flyout, which keeps the focus
                 _appWindow.Show(false);
-                SetWindowPos(_hwnd, Beside._hwnd, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                MoveBehind(Beside._hwnd);
                 SlideIn();
                 OpenChanged?.Invoke(true);
                 return;
@@ -508,11 +502,20 @@ namespace FluentTaskbarKit
         private void EnsureBehindTaskbarZOrder()
         {
             var taskbarHwnd = _placement.TaskbarHwnd;
-            if (taskbarHwnd == IntPtr.Zero) taskbarHwnd = FindWindow("Shell_TrayWnd", null);
-            if (taskbarHwnd != IntPtr.Zero)
-            {
-                SetWindowPos(_hwnd, taskbarHwnd, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-            }
+            if (taskbarHwnd == IntPtr.Zero) taskbarHwnd = FindWindow(TaskbarClassName, null);
+            if (taskbarHwnd != IntPtr.Zero) MoveBehind(taskbarHwnd);
+        }
+
+        // directly behind the given window in z-order, without a move, a resize or the focus
+        private void MoveBehind(IntPtr hwnd)
+        {
+            SetWindowPos(_hwnd, hwnd, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
+
+        // Windows calculates the frame again, after a change of the window styles or of the DWM attributes
+        private void ApplyFrameChange()
+        {
+            SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
 
 
@@ -542,7 +545,7 @@ namespace FluentTaskbarKit
         }
 
 
-        // === user interaction & dismiss ===
+        // === user interaction and dismiss ===
 
         // the window lost the focus:
         // a flyout of its own closes at once, one of a group once the focus has settled outside the group
