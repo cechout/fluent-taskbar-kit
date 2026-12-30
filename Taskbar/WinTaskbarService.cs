@@ -182,13 +182,12 @@ namespace FluentTaskbarKit.Taskbar
             );
         }
 
-        // the edge ABM_GETTASKBARPOS answers (ABE_LEFT 0, ABE_TOP 1, ABE_RIGHT 2, ABE_BOTTOM 3)
+        // the edge ABM_GETTASKBARPOS answers
         private static ScreenEdge ToScreenEdge(uint abeEdge) => abeEdge switch
         {
-            0 => ScreenEdge.Left,
-            1 => ScreenEdge.Top,
-            2 => ScreenEdge.Right,
-            3 => ScreenEdge.Bottom,
+            NativeMethods.ABE_LEFT => ScreenEdge.Left,
+            NativeMethods.ABE_TOP => ScreenEdge.Top,
+            NativeMethods.ABE_RIGHT => ScreenEdge.Right,
             _ => ScreenEdge.Bottom
         };
     }

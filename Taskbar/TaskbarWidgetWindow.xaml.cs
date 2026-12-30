@@ -56,7 +56,7 @@ namespace FluentTaskbarKit.Taskbar
         private const int TrayGapDip = 4; // to the tray, before it (TaskbarWidgetBeforeTray)
 
         // fixed; (could become a user setting)
-        private const TaskbarAnchor Anchor = TaskbarAnchor.Start;
+        private const TaskbarEnd AnchoredEnd = TaskbarEnd.Start;
 
         // --- taskbar startup animation settings ---
         public const int TaskbarStartupSlideDistanceDip = 40;
@@ -605,7 +605,7 @@ namespace FluentTaskbarKit.Taskbar
 
             return TaskbarWidgetPlacement.Calculate(
                 taskbar,
-                Anchor,
+                AnchoredEnd,
                 offsetPx,
                 lengthPx,
                 innerMarginPx,

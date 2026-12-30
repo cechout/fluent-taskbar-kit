@@ -64,7 +64,7 @@ namespace FluentTaskbarKit
         // card sits on its fixed edge at AnchorPx (strip local) and grows away from it, down or up, by at most
         // MaxCardHeightPx; set per placement
         private readonly record struct Placement(
-            RectInt32 Strip, FlyoutEdge Edge, double Scale, IntPtr TaskbarHwnd,
+            RectInt32 Strip, ScreenEdge Edge, double Scale, IntPtr TaskbarHwnd,
             int AnchorPx, bool GrowsDown, int MaxCardHeightPx, int TallestCardHeightPx);
 
         // the card next to its anchor, on the desktop side of the taskbar edge (the taskbar flyout of FluentSensors):
@@ -92,8 +92,8 @@ namespace FluentTaskbarKit
 
             int available = edge switch
             {
-                FlyoutEdge.Top => (work.Y + work.Height - margin) - (bar.Y + bar.Height + margin),
-                FlyoutEdge.Left or FlyoutEdge.Right => work.Height - (2 * margin),
+                ScreenEdge.Top => (work.Y + work.Height - margin) - (bar.Y + bar.Height + margin),
+                ScreenEdge.Left or ScreenEdge.Right => work.Height - (2 * margin),
                 _ => (bar.Y - margin) - (work.Y + margin)
             };
             int maxHeight = Math.Max(Px(MinCardHeightDip, scale), available);
@@ -112,9 +112,9 @@ namespace FluentTaskbarKit
             int stripTop;
             bool growsDown;
 
-            if (edge is FlyoutEdge.Left or FlyoutEdge.Right)
+            if (edge is ScreenEdge.Left or ScreenEdge.Right)
             {
-                x = edge == FlyoutEdge.Left ? bar.X + bar.Width + margin : bar.X - margin - width;
+                x = edge == ScreenEdge.Left ? bar.X + bar.Width + margin : bar.X - margin - width;
 
                 // the current card is anchored, the tallest extends from it toward the side it grows into
                 int closedTop = Alignment switch
@@ -156,7 +156,7 @@ namespace FluentTaskbarKit
                 int leftLimit = work.X + margin;
                 x = Math.Max(leftLimit, Math.Min(x, rightLimit));
 
-                growsDown = edge == FlyoutEdge.Top;
+                growsDown = edge == ScreenEdge.Top;
                 cardTop = growsDown ? bar.Y + bar.Height + margin : bar.Y - margin - tallest;
                 stripTop = growsDown ? bar.Y + bar.Height + margin : bar.Y - margin - maxHeight;
             }
@@ -191,7 +191,7 @@ namespace FluentTaskbarKit
             int maxHeight = Math.Max(Px(MinCardHeightDip, scale), bottom - top);
 
             return new Placement(
-                new RectInt32(x, bottom - maxHeight, width, maxHeight), isLeft ? FlyoutEdge.Right : FlyoutEdge.Left, scale,
+                new RectInt32(x, bottom - maxHeight, width, maxHeight), isLeft ? ScreenEdge.Right : ScreenEdge.Left, scale,
                 other._placement.TaskbarHwnd, maxHeight, false, maxHeight, maxHeight);
         }
 
@@ -208,14 +208,14 @@ namespace FluentTaskbarKit
 
             var bar = edge switch
             {
-                FlyoutEdge.Top => new RectInt32(outer.X, outer.Y, outer.Width, work.Y - outer.Y),
-                FlyoutEdge.Left => new RectInt32(outer.X, outer.Y, work.X - outer.X, outer.Height),
-                FlyoutEdge.Right => new RectInt32(workRight, outer.Y, outer.X + outer.Width - workRight, outer.Height),
+                ScreenEdge.Top => new RectInt32(outer.X, outer.Y, outer.Width, work.Y - outer.Y),
+                ScreenEdge.Left => new RectInt32(outer.X, outer.Y, work.X - outer.X, outer.Height),
+                ScreenEdge.Right => new RectInt32(workRight, outer.Y, outer.X + outer.Width - workRight, outer.Height),
                 _ => new RectInt32(outer.X, workBottom, outer.Width, outer.Y + outer.Height - workBottom)
             };
 
             // the far end of the taskbar, where the notification area is
-            var target = edge is FlyoutEdge.Left or FlyoutEdge.Right
+            var target = edge is ScreenEdge.Left or ScreenEdge.Right
                 ? new RectInt32(bar.X, workBottom, bar.Width, 0)
                 : new RectInt32(workRight, bar.Y, 0, bar.Height);
 
@@ -242,7 +242,7 @@ namespace FluentTaskbarKit
             _isPlacedAsCardWindow = UsesCardWindow;
             _cardShadowMarginPx = _isPlacedAsCardWindow ? Px(CardShadowMarginDip, scale) : 0;
             _cardShadowBottomPx = !_isPlacedAsCardWindow ? 0 : Px(
-                placement.Edge == FlyoutEdge.Bottom ? CardShadowMarginDip : CardShadowFalloffMarginDip, scale);
+                placement.Edge == ScreenEdge.Bottom ? CardShadowMarginDip : CardShadowFalloffMarginDip, scale);
             _shadowScale = scale;
             _isPlaced = true;
 
@@ -468,20 +468,20 @@ namespace FluentTaskbarKit
         // === private helpers ===
 
         // the side the work area is inset from; an auto hidden taskbar insets nothing and counts as the bottom
-        private static FlyoutEdge TaskbarEdgeOf(RectInt32 work, RectInt32 outer)
+        private static ScreenEdge TaskbarEdgeOf(RectInt32 work, RectInt32 outer)
         {
-            if (work.Y > outer.Y) return FlyoutEdge.Top;
-            if (work.X > outer.X) return FlyoutEdge.Left;
-            if (work.X + work.Width < outer.X + outer.Width) return FlyoutEdge.Right;
-            return FlyoutEdge.Bottom;
+            if (work.Y > outer.Y) return ScreenEdge.Top;
+            if (work.X > outer.X) return ScreenEdge.Left;
+            if (work.X + work.Width < outer.X + outer.Width) return ScreenEdge.Right;
+            return ScreenEdge.Bottom;
         }
 
         // the unit vector toward the taskbar edge, the way the card slides out
-        private static Vector3 SlideDirectionOf(FlyoutEdge edge) => edge switch
+        private static Vector3 SlideDirectionOf(ScreenEdge edge) => edge switch
         {
-            FlyoutEdge.Top => new Vector3(0, -1, 0),
-            FlyoutEdge.Left => new Vector3(-1, 0, 0),
-            FlyoutEdge.Right => new Vector3(1, 0, 0),
+            ScreenEdge.Top => new Vector3(0, -1, 0),
+            ScreenEdge.Left => new Vector3(-1, 0, 0),
+            ScreenEdge.Right => new Vector3(1, 0, 0),
             _ => new Vector3(0, 1, 0)
         };
 

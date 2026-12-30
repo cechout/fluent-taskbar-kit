@@ -4,15 +4,6 @@ using Windows.Graphics;
 
 namespace FluentTaskbarKit.Taskbar
 {
-    // the screen edge a taskbar sits on
-    public enum ScreenEdge
-    {
-        Left,
-        Top,
-        Right,
-        Bottom
-    }
-
     // one discovered taskbar
     public record WinTaskbarInfo(
         IntPtr Hwnd, // Shell_TrayWnd or Shell_SecondaryTrayWnd

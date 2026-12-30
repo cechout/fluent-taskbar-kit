@@ -106,6 +106,12 @@ namespace FluentTaskbarKit.Taskbar
 
         // === appbar (taskbar position / autohide state) ===
 
+        // the screen edge of a taskbar, as ABM_GETTASKBARPOS answers it
+        internal const uint ABE_LEFT = 0;
+        internal const uint ABE_TOP = 1;
+        internal const uint ABE_RIGHT = 2;
+        internal const uint ABE_BOTTOM = 3;
+
         internal const uint ABM_GETSTATE = 0x4;
         internal const uint ABM_GETTASKBARPOS = 0x5;
         internal const uint ABS_AUTOHIDE = 0x1;

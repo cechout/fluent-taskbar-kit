@@ -5,7 +5,8 @@ using Windows.Graphics;
 namespace FluentTaskbarKit
 {
     // the screen edge a taskbar sits on; the card slides out from behind it
-    public enum FlyoutEdge { Bottom, Top, Left, Right }
+    // (in the order of the ABE_ values of the shell)
+    public enum ScreenEdge { Left, Top, Right, Bottom }
 
     // where the card lines up with its anchor along the taskbar; on a vertical taskbar Left is the top end and Right
     // the bottom end
@@ -19,5 +20,5 @@ namespace FluentTaskbarKit
     // - the taskbar window it sits behind, its rect and the edge it is on
     // - the target it lines up with along the taskbar (a tray icon, a widget on the taskbar)
     // - the scale of that monitor
-    public readonly record struct FlyoutAnchor(IntPtr TaskbarHwnd, RectInt32 Taskbar, FlyoutEdge Edge, RectInt32 Target, double Scale);
+    public readonly record struct FlyoutAnchor(IntPtr TaskbarHwnd, RectInt32 Taskbar, ScreenEdge Edge, RectInt32 Target, double Scale);
 }
