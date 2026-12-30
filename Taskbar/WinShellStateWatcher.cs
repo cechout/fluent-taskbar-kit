@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace FluentTaskbarKit.Taskbar
 {
     // the shell state watcher:
-    // watches for explorer.exe restarts and fullscreen apps;
+    // watches for explorer.exe restarts, and says on request whether a fullscreen app is in front;
     // Start runs on the UI thread, since a thread pool thread has no message pump for TaskbarCreated
     // https://learn.microsoft.com/en-us/windows/win32/shell/taskbar#taskbar-creation-notification
     public class WinShellStateWatcher
@@ -29,8 +29,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === singleton instance ===
 
-        private static readonly WinShellStateWatcher _instance = new WinShellStateWatcher();
-        public static WinShellStateWatcher Instance => _instance;
+        public static WinShellStateWatcher Instance { get; } = new();
 
 
         // === constructor ===
@@ -47,21 +46,7 @@ namespace FluentTaskbarKit.Taskbar
 
             _taskbarCreatedMessageId = NativeMethods.RegisterWindowMessageW("TaskbarCreated");
             _wndProcDelegate = HandleWindowMessage;
-
-            var wndClass = new NativeMethods.WNDCLASSEX
-            {
-                cbSize = (uint)Marshal.SizeOf<NativeMethods.WNDCLASSEX>(),
-                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProcDelegate),
-                hInstance = NativeMethods.GetModuleHandleW(null),
-                lpszClassName = MessageWindowClassName
-            };
-            NativeMethods.RegisterClassExW(ref wndClass);
-
-            // HWND_MESSAGE as parent makes it message-only
-            _messageWindowHwnd = NativeMethods.CreateWindowExW(
-                0, MessageWindowClassName, null, 0,
-                0, 0, 0, 0,
-                NativeMethods.HWND_MESSAGE, IntPtr.Zero, wndClass.hInstance, IntPtr.Zero);
+            _messageWindowHwnd = NativeMethods.CreateMessageWindow(MessageWindowClassName, _wndProcDelegate);
         }
 
         // destroys the message-only window

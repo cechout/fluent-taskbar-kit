@@ -150,6 +150,25 @@ namespace FluentTaskbarKit.Taskbar
             int x, int y, int nWidth, int nHeight,
             IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
 
+        // a message-only window of its own class for the window procedure; the caller keeps the delegate alive
+        internal static IntPtr CreateMessageWindow(string className, WndProc wndProc)
+        {
+            var wndClass = new WNDCLASSEX
+            {
+                cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(wndProc),
+                hInstance = GetModuleHandleW(null),
+                lpszClassName = className
+            };
+            RegisterClassExW(ref wndClass);
+
+            // HWND_MESSAGE as parent makes it message-only
+            return CreateWindowExW(
+                0, className, null, 0,
+                0, 0, 0, 0,
+                HWND_MESSAGE, IntPtr.Zero, wndClass.hInstance, IntPtr.Zero);
+        }
+
         // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow
         [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

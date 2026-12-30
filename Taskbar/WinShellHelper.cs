@@ -24,6 +24,11 @@ namespace FluentTaskbarKit.Taskbar
         private const string AdvancedRegistryKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
         private const string TaskbarDaValueName = "TaskbarDa";
 
+        // in ms; what Explorer gets to take each step over
+        private const int ToggleOnDelayMs = 250; // after the Widgets button is switched on
+        private const int ToggleBackDelayMs = 200; // after it is switched off again
+        private const int ProtocolLaunchDelayMs = 300; // after ms-widgets is started
+
 
         // === public api ===
 
@@ -43,7 +48,7 @@ namespace FluentTaskbarKit.Taskbar
                     key.SetValue(TaskbarDaValueName, 1, RegistryValueKind.DWord);
                     SendNotifyMessage(HWND_BROADCAST, WM_SETTINGCHANGE, UIntPtr.Zero, "TraySettings");
 
-                    await Task.Delay(250);
+                    await Task.Delay(ToggleOnDelayMs);
 
                     if (currentValue == 0)
                     {
@@ -51,7 +56,7 @@ namespace FluentTaskbarKit.Taskbar
                         SendNotifyMessage(HWND_BROADCAST, WM_SETTINGCHANGE, UIntPtr.Zero, "TraySettings");
                     }
 
-                    await Task.Delay(200);
+                    await Task.Delay(ToggleBackDelayMs);
                     return true;
                 }
             }
@@ -70,7 +75,7 @@ namespace FluentTaskbarKit.Taskbar
                     CreateNoWindow = true
                 };
                 using var process = Process.Start(psi);
-                await Task.Delay(300);
+                await Task.Delay(ProtocolLaunchDelayMs);
                 return true;
             }
             catch

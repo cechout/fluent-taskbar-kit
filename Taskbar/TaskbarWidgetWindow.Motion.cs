@@ -23,6 +23,7 @@ namespace FluentTaskbarKit.Taskbar
         // --- placement animations ---
         // in ms; the follow slide moves the window along the startup curve (Fluent 2 decelerate), the exit plays the
         // startup slide backwards on the mirrored curve (Fluent 2 accelerate)
+        private const int MoveFrameIntervalMs = 16; // one step of the follow slide, a frame at 60 Hz
         private const int TrayFollowDurationMs = 260; // a move after the tray or the task buttons, same size only
         private const int TaskbarExitDurationMs = 200; // on close
         private const int RoomFadeDurationMs = 120; // out when the task buttons leave no room, in once they do again
@@ -55,7 +56,7 @@ namespace FluentTaskbarKit.Taskbar
             if (_moveTimer == null)
             {
                 _moveTimer = DispatcherQueue.CreateTimer();
-                _moveTimer.Interval = TimeSpan.FromMilliseconds(16);
+                _moveTimer.Interval = TimeSpan.FromMilliseconds(MoveFrameIntervalMs);
                 _moveTimer.Tick += (s, e) => StepMoveAnimation();
             }
             _moveTimer.Start();

@@ -30,6 +30,9 @@ namespace FluentTaskbarKit.Taskbar
         // fixed; (could become a user setting)
         private const TaskbarEnd AnchoredEnd = TaskbarEnd.Start;
 
+        // in ms; the tick that keeps the z-order and follows the task buttons and the tray
+        private const int TrackingIntervalMs = 1000;
+
 
         // === fields ===
 
@@ -232,7 +235,7 @@ namespace FluentTaskbarKit.Taskbar
             // on a timer, since explorer.exe builds its taskbar island at no fixed point after a restart; the same tick
             // follows the task buttons and the tray
             _zOrderTimer = DispatcherQueue.CreateTimer();
-            _zOrderTimer.Interval = TimeSpan.FromSeconds(1);
+            _zOrderTimer.Interval = TimeSpan.FromMilliseconds(TrackingIntervalMs);
             _zOrderTimer.Tick += (s, e) =>
             {
                 if (_isEmbedded && !_isOrphaned && _taskbarHwnd != IntPtr.Zero)

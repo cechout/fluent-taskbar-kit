@@ -16,6 +16,7 @@ namespace FluentTaskbarKit.Taskbar
         // === constants ===
 
         private const int PollIntervalMs = 1000;
+        private const int StopTimeoutMs = 2000; // how long Stop waits for the polling loop
 
 
         // === fields ===
@@ -29,8 +30,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === singleton instance ===
 
-        private static readonly WinTaskbarService _instance = new WinTaskbarService();
-        public static WinTaskbarService Instance => _instance;
+        public static WinTaskbarService Instance { get; } = new();
 
 
         // === constructor ===
@@ -55,13 +55,13 @@ namespace FluentTaskbarKit.Taskbar
             _loopTask = Task.Run(() => LoopAsync(_cts.Token));
         }
 
-        // cancels the polling loop and waits up to 2 s for it to end
+        // cancels the polling loop and waits for it to end, up to StopTimeoutMs
         public void Stop()
         {
             if (_cts == null) return;
 
             _cts.Cancel();
-            _loopTask?.Wait(2000);
+            _loopTask?.Wait(StopTimeoutMs);
 
             _cts = null;
             _loopTask = null;

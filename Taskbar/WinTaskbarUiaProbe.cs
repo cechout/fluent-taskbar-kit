@@ -49,8 +49,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === singleton instance ===
 
-        private static readonly WinTaskbarUiaProbe _instance = new WinTaskbarUiaProbe();
-        public static WinTaskbarUiaProbe Instance => _instance;
+        public static WinTaskbarUiaProbe Instance { get; } = new();
 
 
         // === constructor ===
@@ -122,6 +121,9 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+
+        // === private helpers ===
+
         // the bounds around every element whose cached class name passes; empty ones are skipped
         private static RectInt32? UnionOf(IUIAutomationElementArray? elements, Func<string, bool> isPart)
         {
@@ -144,9 +146,6 @@ namespace FluentTaskbarKit.Taskbar
 
             return right > left ? new RectInt32(left, top, right - left, bottom - top) : null;
         }
-
-
-        // === private helpers ===
 
         // UIA is synchronous COM without cancellation; on a hung explorer.exe the worker stays
         // blocked and this stops waiting
