@@ -133,6 +133,7 @@ namespace FluentTaskbarKit
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, uint dwAttribute, ref int pvAttribute, uint cbAttribute);
 
+        // class and window styles
         private const int GCL_STYLE = -26;
         private const int CS_DROPSHADOW = 0x00020000;
         private const int GWL_STYLE = -16;
@@ -142,6 +143,7 @@ namespace FluentTaskbarKit
         private const int WS_THICKFRAME = 0x00040000;
         private const int WS_CAPTION = 0x00C00000;
 
+        // SetWindowPos flags
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOZORDER = 0x0004;
@@ -149,6 +151,7 @@ namespace FluentTaskbarKit
         private const uint SWP_FRAMECHANGED = 0x0020;
         private const uint SWP_NOOWNERZORDER = 0x0200;
 
+        // DwmSetWindowAttribute attributes and their values
         private const uint DWMWA_NCRENDERING_POLICY = 2;
         private const uint DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         private const uint DWMWA_BORDER_COLOR = 34;
@@ -157,6 +160,7 @@ namespace FluentTaskbarKit
         private const int DWMWCP_DONOTROUND = 1;
         private const int DWMWCP_ROUND = 2; // 8 px
 
+        // the monitor of a point and its scale
         private const uint MONITOR_DEFAULTTONEAREST = 2;
         private const int MDT_EFFECTIVE_DPI = 0;
 
@@ -206,21 +210,22 @@ namespace FluentTaskbarKit
 
         // === fields ===
 
+        // the window, its handle, its win32 message hook, and the Windows settings read for the transparency state
         private readonly AppWindow _appWindow;
         private readonly IntPtr _hwnd;
         private readonly WindowMessageMonitor _messageMonitor;
         private UISettings? _uiSettings;
 
-        private readonly double _widthDip;
+        private readonly double _widthDip; // the card width
         private readonly UIElement? _rootFooter; // the footer of the root page, see ShowFooter
-        private ElementTheme _theme = ElementTheme.Default;
+        private ElementTheme _theme = ElementTheme.Default; // see Theme
 
         // the content builds on the first activation only, so the first open measures it off screen first
         private bool _isContentLoaded;
         private bool _isOpenPending;
 
         private bool _isPlaced; // set once ApplyPlacement has placed the window
-        private bool _isHiding;
+        private bool _isHiding; // true while the card slides out
 
         // the placement the window was sized for, the card height inside it and the window margins around the card,
         // in px; (the margins bound the window region)
@@ -244,7 +249,7 @@ namespace FluentTaskbarKit
         // the close in flight; its batch completes after the animations and hides the window, a newer slide replaces
         // it and its completion is ignored
         private CompositionScopedBatch? _exitBatch;
-        private bool _isSlideTurningAround;
+        private bool _isSlideTurningAround; // an open during the close: the card starts where it is
 
         // every flyout of the app, for the shared dismiss; (flyouts are never closed, see AppWindow_Closing)
         private static readonly List<FlyoutWindow> _flyouts = new();
@@ -255,6 +260,7 @@ namespace FluentTaskbarKit
         private MicaController? _micaController;
         private SystemBackdropConfiguration? _configurationSource;
 
+        // the material and the tint values, see Material
         private FlyoutMaterial _material = FlyoutMaterial.SystemAcrylic;
         private Windows.UI.Color _tintColor = Windows.UI.Color.FromArgb(255, 0x19, 0x19, 0x19);
         private float _tintOpacity = 0.4f;
@@ -479,6 +485,7 @@ namespace FluentTaskbarKit
             }
             catch { }
 
+            // the frame is calculated again with the new styles
             SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
             // win32 hooks; WM_NCCALCSIZE drops the 8px titlebar stripe, WM_SYSCOMMAND blocks moving
@@ -494,6 +501,8 @@ namespace FluentTaskbarKit
             SetBackdrop();
             ApplyTheme();
 
+            // the theme the content shows changed (Windows switched it while the app follows): material and surfaces
+            // are painted again
             ((FrameworkElement)this.Content).ActualThemeChanged += (s, e) =>
             {
                 this.DispatcherQueue.TryEnqueue(() =>
@@ -724,17 +733,18 @@ namespace FluentTaskbarKit
 
         // === pages ===
 
-        // one page in the body: its page header (none on the root) and its content top aligned in a scroll viewer of its
-        // own
+        // one page in the body:
+        // its page header (none on the root), its fixed top (if it has one) and its content, top aligned in a scroll
+        // viewer of its own
         private sealed class PageLayer
         {
-            public required FlyoutPage? Page { get; init; }
-            public required Grid Root { get; init; }
-            public required ContentPresenter Presenter { get; init; }
-            public required ScrollViewer Scroller { get; init; }
+            public required FlyoutPage? Page { get; init; } // null on the root
+            public required Grid Root { get; init; } // the whole layer, what slides and fades
+            public required ContentPresenter Presenter { get; init; } // holds the content
+            public required ScrollViewer Scroller { get; init; } // around the presenter
             public FlyoutPageHeader? Header { get; init; }
-            public FrameworkElement? Top { get; init; }
-            public Border? TopLine { get; init; }
+            public FrameworkElement? Top { get; init; } // the fixed top, FlyoutPage.Top
+            public Border? TopLine { get; init; } // the line under the fixed top
 
             // what had the focus when the next page opened over this one, focused again on the way back
             public UIElement? ReturnFocus { get; set; }
@@ -794,6 +804,7 @@ namespace FluentTaskbarKit
             if (focus != null) DispatcherQueue.TryEnqueue(() => focus.Focus(FocusState.Programmatic));
         }
 
+        // builds the layer of a page: the content in a scroll viewer, over it the page header and the fixed top
         private PageLayer CreateLayer(FlyoutPage? page, UIElement content)
         {
             var presenter = new ContentPresenter { Content = content, VerticalAlignment = VerticalAlignment.Top };
@@ -875,10 +886,11 @@ namespace FluentTaskbarKit
             layer.Scroller.VerticalScrollBarVisibility = fill ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         }
 
+        // true for the root page of a card whose height the app sets
         private bool IsRequestedHeight(PageLayer layer) => CardHeightRequest != null && layer == _layers[0];
 
-        // the new page slides in and the page that leaves fades, while the card moves to the height of the new one; without a
-        // shown card, or on the window level construction, the change is immediate
+        // the new page slides in and the page that leaves fades, while the card moves to the height of the new one;
+        // without a shown card, or on the window level construction, the change is immediate
         private void ChangePage(PageLayer from, PageLayer to, bool forward)
         {
             bool removeFrom = !forward;
@@ -938,8 +950,8 @@ namespace FluentTaskbarKit
             visual.StartAnimation("Translation", slide);
         }
 
-        // ends a page change in flight at its end state: the page that left gone, the new one in place, the card at its
-        // height
+        // ends a page change in flight at its end state: the page that left gone, the new one in place, the card at
+        // its height
         private void CompletePageChange()
         {
             _pageBatch = null;
@@ -959,6 +971,7 @@ namespace FluentTaskbarKit
             }
         }
 
+        // hides a layer that left; remove also takes it out of the body (on the way back)
         private void LeaveLayer(PageLayer layer, bool remove)
         {
             ResetLayerVisual(layer);
@@ -977,6 +990,7 @@ namespace FluentTaskbarKit
             if (layer.Top is Panel top) top.Children.Clear();
         }
 
+        // ends the animations of a layer and puts it in place, opaque and clickable
         private static void ResetLayerVisual(PageLayer layer)
         {
             var visual = ElementCompositionPreview.GetElementVisual(layer.Root);
@@ -1052,6 +1066,7 @@ namespace FluentTaskbarKit
             }
         }
 
+        // the dialog that shows now
         private ContentDialog? _dialog;
 
         // a part of the shown page takes the place of another, a tab of the page: it slides in from the side of the
@@ -1163,6 +1178,7 @@ namespace FluentTaskbarKit
             RetireLink(link);
         }
 
+        // parks a link and closes it, see _backdropLink
         private static void RetireLink(WinBackdropLink link)
         {
             _retiredBackdropLinks.Add(link);
@@ -1182,6 +1198,7 @@ namespace FluentTaskbarKit
 
         // === shadow policy ===
 
+        // reads the Windows transparency state and follows its changes
         private void InitializeShadowPolicy()
         {
             try
@@ -1203,8 +1220,10 @@ namespace FluentTaskbarKit
             this.DispatcherQueue.TryEnqueue(SetBackdrop);
         }
 
+        // true while Windows transparency is on
         private bool IsTransparencyEnabled => _uiSettings != null && _uiSettings.AdvancedEffectsEnabled;
 
+        // the DWM corners, frame and shadow of the window, for the construction and the transparency state now
         private void UpdateShadowPolicy()
         {
             if (_hwnd == IntPtr.Zero) return;
@@ -1245,6 +1264,8 @@ namespace FluentTaskbarKit
 
         // === win32 message handling ===
 
+        // WM_NCCALCSIZE: the client area takes the whole window, so no titlebar stripe is left
+        // WM_SYSCOMMAND with SC_MOVE: swallowed, so the window cannot be moved
         private void OnWindowMessageReceived(object? sender, WindowMessageEventArgs e)
         {
             if (e.Message.MessageId == 0x0083) // WM_NCCALCSIZE
@@ -1331,6 +1352,7 @@ namespace FluentTaskbarKit
             });
         }
 
+        // the open slide distance of this flyout
         private float OpenSlideDistanceDip => (float)(SlideDistanceDip * SlideDistanceScale);
 
         // drops a close in flight, so its completion does not hide the window (a reopen during the close)
@@ -1395,9 +1417,10 @@ namespace FluentTaskbarKit
         // - capped at the work area less the margin at both ends, floored at MinCardHeightDip
         // - beside a vertical taskbar the card grows away from the anchored end, or to the other side when the tallest
         //   card would leave the work area there
+        //
         // the strip spans the whole height the card can take under the cap, so a new card height while open only
-        // moves XAML margins (a window resized while shown draws each new frame at the content position of the frame before for a
-        // moment, which reads as a jitter)
+        // moves XAML margins (a window resized while shown draws each new frame at the content position of the frame
+        // before for a moment, which reads as a jitter)
         private Placement ComputePlacement()
         {
             if (Beside != null) return ComputeBesidePlacement(Beside);
@@ -1671,6 +1694,7 @@ namespace FluentTaskbarKit
             return CardHeightRequest?.Invoke(scale);
         }
 
+        // the height a page asks for at the card width: page header, fixed top and content
         private double MeasureLayerHeightDip(PageLayer layer)
         {
             var available = new Size(_widthDip - (2 * CardBorderDip), double.PositiveInfinity);
@@ -1692,6 +1716,7 @@ namespace FluentTaskbarKit
             return height + layer.Presenter.DesiredSize.Height;
         }
 
+        // the height of the shelf at the card width; 0 without one
         private double MeasureShelfHeightDip()
         {
             if (ShelfPresenter.Visibility != Visibility.Visible) return 0;
@@ -1700,6 +1725,7 @@ namespace FluentTaskbarKit
             return ShelfPresenter.DesiredSize.Height;
         }
 
+        // the height of the footer at the card width, its line included; 0 without one
         private double MeasureFooterHeightDip()
         {
             if (FooterBorder.Visibility != Visibility.Visible) return 0;
@@ -1777,6 +1803,7 @@ namespace FluentTaskbarKit
             SetCardHeight(_heightFromPx + (int)Math.Round((_heightToPx - _heightFromPx) * eased));
         }
 
+        // ends the height change in flight where the card is
         private void StopCardHeightAnimation()
         {
             if (!_isHeightAnimating) return;
@@ -1807,6 +1834,8 @@ namespace FluentTaskbarKit
         }
 
 
+        // === private helpers ===
+
         // the side the work area is inset from; an auto hidden taskbar insets nothing and counts as the bottom
         private static FlyoutEdge TaskbarEdgeOf(RectInt32 work, RectInt32 outer)
         {
@@ -1816,6 +1845,7 @@ namespace FluentTaskbarKit
             return FlyoutEdge.Bottom;
         }
 
+        // the unit vector toward the taskbar edge, the way the card slides out
         private static Vector3 SlideDirectionOf(FlyoutEdge edge) => edge switch
         {
             FlyoutEdge.Top => new Vector3(0, -1, 0),
@@ -1831,11 +1861,17 @@ namespace FluentTaskbarKit
             return GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : 1.0;
         }
 
+        // dip to whole px
         private static int Px(double dip, double scale) => (int)Math.Round(dip * scale);
 
 
         // === user interaction & dismiss ===
 
+        // the window lost the focus:
+        // a flyout of its own closes at once, one of a group once the focus has settled outside the group
+        //
+        // the window got the focus:
+        // it goes behind its taskbar again
         private void Window_Activated(object sender, WindowActivatedEventArgs args)
         {
             // always input active; a light-dismiss flyout is deactivated the moment focus leaves it, which would drop
@@ -1882,6 +1918,7 @@ namespace FluentTaskbarKit
             _dismissTimer.Start();
         }
 
+        // closes every flyout, unless an open one has the focus
         private static void DismissUnlessFocused()
         {
             IntPtr foreground = GetForegroundWindow();
@@ -1900,6 +1937,8 @@ namespace FluentTaskbarKit
             HideAll();
         }
 
+        // Escape:
+        // closes every flyout
         private void FlyoutWindowRoot_KeyDown(object sender, KeyRoutedEventArgs e)
         {
             if (e.Key != VirtualKey.Escape) return;
@@ -1936,6 +1975,7 @@ namespace FluentTaskbarKit
             UpdateSolidBackground();
         }
 
+        // true while the flyout shows light: the app theme, or with Default the theme the content got from Windows
         private bool IsCurrentThemeLight()
         {
             if (_theme == ElementTheme.Light) return true;
@@ -2132,6 +2172,7 @@ namespace FluentTaskbarKit
             controller.AddSystemBackdropTarget(this.As<ICompositionSupportsSystemBackdrop>());
         }
 
+        // the backdrop controller takes the theme of the flyout, which need not be the one of Windows
         private void SetConfigurationSourceTheme()
         {
             if (_configurationSource == null) return;
@@ -2181,6 +2222,8 @@ namespace FluentTaskbarKit
         // what the current bitmap was rendered for, so an unchanged open does not render again
         private (SizeInt32 Window, RectInt32 Card, double Scale, bool IsLight) _shadowRenderedFor;
 
+        // draws the shadow bitmap for the window size, the card rect, the scale and the theme now;
+        // hidden on the window level construction and with Windows transparency off
         private void RenderCardShadow()
         {
             bool show = UsesCardWindow && IsTransparencyEnabled && _shadowWindowSizePx.Width > 0 && _shadowScale > 0;
@@ -2318,6 +2361,7 @@ namespace FluentTaskbarKit
             AnchorGrain(_shadowCardRectPx);
         }
 
+        // the height the grain is drawn for: the tallest card of the placement, at least the card now
         private double GrainHeightDip(double cardHeightDip) =>
             _shadowScale > 0 ? Math.Max(cardHeightDip, _placement.TallestCardHeight / _shadowScale) : cardHeightDip;
 

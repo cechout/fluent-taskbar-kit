@@ -16,8 +16,9 @@ namespace FluentTaskbarKit
     // https://github.com/microsoft/microsoft-ui-xaml/blob/6aed8d97fdecfe9b19d70c36bd1dacd9c6add7c1/dev/Materials/Acrylic/AcrylicBrush.h
     internal sealed class AcrylicGrain
     {
-        // === fields ===
+        // === constants ===
 
+        // the seed of the noise, so every flyout and every start draws the same grain
         private const int NoiseSeed = 0x5EED;
 
         // opacity stays the recipe constant, the strength is the standard deviation around a mean of 128, in screen
@@ -26,10 +27,15 @@ namespace FluentTaskbarKit
         private const double NoiseLayerOpacity = 0.02;
         private const double NoiseDeviationLevels = 1.0;
 
+
+        // === fields ===
+
+        // the canvas, its rectangle, and the element read for the scale
         private readonly UIElement _host;
         private readonly Rectangle _overlay;
         private readonly FrameworkElement _scaleSource;
 
+        // the noise drawn last, and the scale it was drawn for
         private WriteableBitmap? _noiseBitmap;
         private double _noiseScale;
 
@@ -45,8 +51,9 @@ namespace FluentTaskbarKit
         }
 
 
-        // === public methods ===
+        // === public api ===
 
+        // true while the grain shows
         public bool IsVisible => _host.Visibility == Visibility.Visible;
 
         // shown at the given size, or hidden

@@ -5,6 +5,17 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
+        flyout:
+        - shadow
+        - material
+        - card
+            - grain
+            - body
+                - pages
+                - shelf
+            - footer
+            - dialog
+
         the window around the card: a transparent strip as tall as the tallest card, the card at its taskbar end and a
         margin around it the shadow falls into; set as the margin of the card and its material in code (zero on the
         window level construction); the transparent fill swallows clicks into it, the window region the rest
@@ -47,8 +58,11 @@
             </ResourceDictionary>
         </Grid.Resources>
 
-        <!--  the shadow: a bitmap over the whole window, computed in RenderCardShadow  -->
-        <!--  (in a canvas, so the layout never clips it while a height change stretches it past the window)  -->
+        <!--
+            shadow:
+            a bitmap over the whole window, computed in RenderCardShadow; (in a canvas, so the layout never clips it
+            while a height change stretches it past the window)
+        -->
         <Canvas IsHitTestVisible="False">
             <Image
                 x:Name="FlyoutShadowImage"
@@ -57,9 +71,10 @@
                 Visibility="Collapsed" />
         </Canvas>
 
-        <!--  the material: the backdrop link visual hangs here, behind the card, sized and clipped to it in code  -->
+        <!--  material; the backdrop link visual hangs here, behind the card, sized and clipped to it in code  -->
         <Grid x:Name="FlyoutBackdropHost" IsHitTestVisible="False" />
 
+        <!--  card; stroke and corners, and the fill while Windows transparency is off (see UpdateSolidBackground)  -->
         <Border
             x:Name="FlyoutRootBorder"
             Background="{ThemeResource FlyoutWindowBackground}"
@@ -74,7 +89,8 @@
                 </Grid.RowDefinitions>
 
                 <!--
-                    acrylic grain: the material paints noise last, the backdrop controller does not; below every fill,
+                    grain:
+                    the material paints noise last, the backdrop controller does not; below every fill,
                     so it grains the material and not the text; a canvas, since the rectangle is sized in physical
                     pixels and scaled down from code
                 -->
@@ -86,7 +102,7 @@
                     <Rectangle x:Name="FlyoutNoiseOverlay" />
                 </Canvas>
 
-                <!--  body: one layer per page, the root page first; (built in code, see CreateLayer)  -->
+                <!--  body; pages over the shelf, its corners one stroke tighter than the card  -->
                 <Grid
                     x:Name="BodySurface"
                     Grid.Row="0"
@@ -96,16 +112,17 @@
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
+                    <!--  pages; one layer per page, the root page first (built in code, see CreateLayer)  -->
                     <Grid x:Name="PageHost" />
 
-                    <!--  the shelf: a section on the body over the footer that stays while the pages change, see Shelf  -->
+                    <!--  shelf; a section on the body over the footer that stays while the pages change, see Shelf  -->
                     <ContentPresenter
                         x:Name="ShelfPresenter"
                         Grid.Row="1"
                         Visibility="Collapsed" />
                 </Grid>
 
-                <!--  footer; (collapsed for a flyout without one)  -->
+                <!--  footer; a line on top, the bare material under it (collapsed for a flyout without one)  -->
                 <Border
                     x:Name="FooterBorder"
                     Grid.Row="1"
@@ -117,7 +134,7 @@
                     <ContentPresenter x:Name="FooterPresenter" />
                 </Border>
 
-                <!--  a dialog over the whole card, see ShowDialogAsync  -->
+                <!--  dialog; over the whole card, see ShowDialogAsync  -->
                 <Grid x:Name="DialogHost" Grid.RowSpan="2" />
             </Grid>
         </Border>
