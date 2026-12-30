@@ -305,8 +305,8 @@ namespace FluentTaskbarKit
             if (!_isPlacedAsCardWindow)
             {
                 MoveWindow(new RectInt32(strip.X, strip.Y + cardY, strip.Width, heightPx));
-                FlyoutRootBorder.Margin = new Thickness(0);
-                FlyoutBackdropHost.Margin = new Thickness(0);
+                Card.Margin = new Thickness(0);
+                MaterialHost.Margin = new Thickness(0);
                 _shadowCardRectPx = new RectInt32(0, 0, strip.Width, heightPx);
                 AnchorGrain(_shadowCardRectPx);
                 RenderCardShadow();
@@ -320,8 +320,8 @@ namespace FluentTaskbarKit
                 card.Y / scale,
                 (_windowRect.Width - card.X - card.Width) / scale,
                 (_windowRect.Height - card.Y - card.Height) / scale);
-            FlyoutRootBorder.Margin = cardMargin;
-            FlyoutBackdropHost.Margin = cardMargin;
+            Card.Margin = cardMargin;
+            MaterialHost.Margin = cardMargin;
             _shadowCardRectPx = card;
             AnchorGrain(card);
 
@@ -331,9 +331,9 @@ namespace FluentTaskbarKit
                 return;
             }
 
-            Canvas.SetTop(FlyoutShadowImage, 0);
-            FlyoutShadowImage.NineGrid = new Thickness(0);
-            FlyoutShadowImage.Height = _shadowWindowSizePx.Height;
+            Canvas.SetTop(ShadowImage, 0);
+            ShadowImage.NineGrid = new Thickness(0);
+            ShadowImage.Height = _shadowWindowSizePx.Height;
             RenderCardShadow();
             SetCardWindowRegion(card);
         }
@@ -402,7 +402,7 @@ namespace FluentTaskbarKit
 
         // the height of the footer at the card width, its line included; 0 without one
         private double MeasureFooterHeightDip() =>
-            FooterBorder.Visibility == Visibility.Visible ? MeasureHeightDip(FooterBorder) : 0;
+            Footer.Visibility == Visibility.Visible ? MeasureHeightDip(Footer) : 0;
 
         // the height an element asks for inside the card stroke
         private double MeasureHeightDip(UIElement element)

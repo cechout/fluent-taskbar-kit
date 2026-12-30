@@ -121,12 +121,12 @@ namespace FluentTaskbarKit
         private void RenderCardShadow()
         {
             bool show = UsesCardWindow && IsTransparencyEnabled && _shadowWindowSizePx.Width > 0 && _shadowScale > 0;
-            FlyoutShadowImage.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            ShadowImage.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (!show) return;
 
             bool isLight = IsCurrentThemeLight();
             var renderFor = (_shadowWindowSizePx, _shadowCardRectPx, _shadowScale, isLight);
-            if (FlyoutShadowImage.Source != null && renderFor == _shadowRenderedFor) return;
+            if (ShadowImage.Source != null && renderFor == _shadowRenderedFor) return;
 
             int width = _shadowWindowSizePx.Width;
             int height = _shadowWindowSizePx.Height;
@@ -194,10 +194,10 @@ namespace FluentTaskbarKit
             bitmap.Invalidate();
 
             // one bitmap pixel per physical pixel: sized in bitmap pixels, scaled to dip by the transform
-            FlyoutShadowImage.Width = width;
-            FlyoutShadowImage.Height = height;
-            FlyoutShadowImage.RenderTransform = new ScaleTransform { ScaleX = 1.0 / _shadowScale, ScaleY = 1.0 / _shadowScale };
-            FlyoutShadowImage.Source = bitmap;
+            ShadowImage.Width = width;
+            ShadowImage.Height = height;
+            ShadowImage.RenderTransform = new ScaleTransform { ScaleX = 1.0 / _shadowScale, ScaleY = 1.0 / _shadowScale };
+            ShadowImage.Source = bitmap;
             _shadowRenderedFor = renderFor;
         }
 
@@ -208,17 +208,17 @@ namespace FluentTaskbarKit
         private void StretchCardShadow()
         {
             var rendered = _shadowRenderedFor.Card;
-            if (FlyoutShadowImage.Source == null || rendered.Height <= 0) return;
+            if (ShadowImage.Source == null || rendered.Height <= 0) return;
 
             double scale = _shadowScale;
             int capPx = (int)Math.Ceiling(CardCornerRadiusDip * scale) + 2;
-            FlyoutShadowImage.NineGrid = new Thickness(
+            ShadowImage.NineGrid = new Thickness(
                 0, rendered.Y + capPx, 0, _shadowWindowSizePx.Height - (rendered.Y + rendered.Height) + capPx);
 
             int topDeltaPx = _shadowCardRectPx.Y - rendered.Y;
             int bottomDeltaPx = (_shadowCardRectPx.Y + _shadowCardRectPx.Height) - (rendered.Y + rendered.Height);
-            Canvas.SetTop(FlyoutShadowImage, topDeltaPx / scale);
-            FlyoutShadowImage.Height = _shadowWindowSizePx.Height - topDeltaPx + bottomDeltaPx;
+            Canvas.SetTop(ShadowImage, topDeltaPx / scale);
+            ShadowImage.Height = _shadowWindowSizePx.Height - topDeltaPx + bottomDeltaPx;
         }
 
 

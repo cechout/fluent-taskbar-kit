@@ -15,14 +15,18 @@
     <x:Double x:Key="FlyoutBarIconButtonWidth">38</x:Double>
     <x:Double x:Key="FlyoutBarIconSize">14</x:Double>
 
-    <!--  page header padding; around back-button and page title  -->
-    <Thickness x:Key="FlyoutHeaderRowPadding">4,4,4,1</Thickness>
-
     <!--  footer padding; around the buttons of a footer  -->
-    <Thickness x:Key="FlyoutBottomBarPadding">6,5,6,6</Thickness>
+    <Thickness x:Key="FlyoutFooterPadding">6,5,6,6</Thickness>
+
+    <!--  page header padding; around back-button and page title  -->
+    <Thickness x:Key="FlyoutPageHeaderPadding">4,4,4,1</Thickness>
+
+    <!--  back-button; its width and height, the size of its arrow  -->
+    <x:Double x:Key="FlyoutBackButtonSize">40</x:Double>
+    <x:Double x:Key="FlyoutBackIconSize">16</x:Double>
 
     <!--  page title margin; as far from the back arrow as the arrow is from the button edge (first cut)  -->
-    <Thickness x:Key="FlyoutHeaderTitleMargin">4,-2,0,0</Thickness>
+    <Thickness x:Key="FlyoutPageTitleMargin">4,-2,0,0</Thickness>
 
 
     <!--  === subtle bar button ===  -->

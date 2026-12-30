@@ -57,18 +57,18 @@ namespace FluentTaskbarKit
         public bool IsVisible => _host.Visibility == Visibility.Visible;
 
         // shown at the given size, or hidden
-        public void Show(bool visible, double widthDip, double heightDip)
+        public void SetVisible(bool visible, double widthDip, double heightDip)
         {
             _host.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             if (visible)
             {
-                Ensure(widthDip, heightDip);
+                EnsureSize(widthDip, heightDip);
             }
         }
 
         // grows on demand, never shrinks; sized in physical pixels and scaled back down, so one noise pixel lands on
         // one physical pixel instead of being smeared into coarse grain
-        public void Ensure(double widthDip, double heightDip)
+        public void EnsureSize(double widthDip, double heightDip)
         {
             if (widthDip <= 0 || heightDip <= 0) return;
 

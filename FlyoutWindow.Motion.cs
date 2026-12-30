@@ -56,11 +56,11 @@ namespace FluentTaskbarKit
 
             if (_isSlideTurningAround) return;
 
-            ElementCompositionPreview.GetElementVisual(RootGrid).Opacity = EnterFadeStartOpacity;
+            ElementCompositionPreview.GetElementVisual(CardContent).Opacity = EnterFadeStartOpacity;
 
             if (UsesCardWindow)
             {
-                var visual = ElementCompositionPreview.GetElementVisual(FlyoutWindowRoot);
+                var visual = ElementCompositionPreview.GetElementVisual(WindowRoot);
                 visual.StopAnimation("Translation");
                 visual.Properties.InsertVector3("Translation", _slideDirection * OpenSlideDistanceDip);
             }
@@ -72,7 +72,7 @@ namespace FluentTaskbarKit
         {
             CancelSlideOut();
 
-            var easing = EaseOutCubic(ElementCompositionPreview.GetElementVisual(FlyoutWindowRoot).Compositor);
+            var easing = EaseOutCubic(ElementCompositionPreview.GetElementVisual(WindowRoot).Compositor);
 
             PlayContentFade(_isSlideTurningAround ? null : EnterFadeStartOpacity, EnterFadeEndOpacity, EnterAnimationDurationMs, easing);
 
@@ -86,7 +86,7 @@ namespace FluentTaskbarKit
         // hides once the batch completes
         private void SlideOut(Action onCompleted)
         {
-            var compositor = ElementCompositionPreview.GetElementVisual(FlyoutWindowRoot).Compositor;
+            var compositor = ElementCompositionPreview.GetElementVisual(WindowRoot).Compositor;
             var easing = compositor.CreateCubicBezierEasingFunction(ExitEasingControlPoint1, ExitEasingControlPoint2);
 
             var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
@@ -121,7 +121,7 @@ namespace FluentTaskbarKit
         // opacity of the content only; from null starts at the current value, so a close can interrupt an open
         private void PlayContentFade(float? fromOpacity, float toOpacity, int durationMs, CompositionEasingFunction easing)
         {
-            AnimateOpacity(ElementCompositionPreview.GetElementVisual(RootGrid), fromOpacity, toOpacity, durationMs, easing);
+            AnimateOpacity(ElementCompositionPreview.GetElementVisual(CardContent), fromOpacity, toOpacity, durationMs, easing);
         }
 
         // the translation of the whole window content (shadow, material, card), in dip; from null as above
@@ -129,7 +129,7 @@ namespace FluentTaskbarKit
         // never set, a static value there wins against the animation and leaves the card at its start
         private void PlayCardSlide(Vector3? from, Vector3 to, int durationMs, CompositionEasingFunction easing)
         {
-            AnimateTranslation(ElementCompositionPreview.GetElementVisual(FlyoutWindowRoot), from, to, durationMs, easing);
+            AnimateTranslation(ElementCompositionPreview.GetElementVisual(WindowRoot), from, to, durationMs, easing);
         }
 
 

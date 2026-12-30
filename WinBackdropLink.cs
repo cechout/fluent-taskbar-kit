@@ -61,39 +61,28 @@ namespace FluentTaskbarKit
         private IntPtr _link; // IContentExternalBackdropLink, owned
 
 
-        // === public api ===
+        // === constructor ===
 
-        // the target to hand to a backdrop controller (AddSystemBackdropTarget)
-        public ICompositionSupportsSystemBackdrop Target { get; }
-
-        // the visual the material is drawn into; the owner parents, sizes and clips it
-        public Visual PlacementVisual { get; }
-
-        // the queue of the thread the link lives on
-        public DispatcherQueue DispatcherQueue { get; }
-
-        // how the material treats its own edge; Inherit 0, Soft 1, Hard 2
-        public CompositionBorderMode BorderMode
+        // takes over the link and reads its queue, its visual and its target once
+        private WinBackdropLink(IntPtr link, string route)
         {
-            get
-            {
-                ThrowIfClosed();
-                int mode;
-                Check(((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VTable(_link, 7))(_link, &mode));
-                return (CompositionBorderMode)mode;
-            }
-            set
-            {
-                ThrowIfClosed();
-                Check(((delegate* unmanaged[Stdcall]<IntPtr, int, int>)VTable(_link, 8))(_link, (int)value));
-            }
+            _link = link;
+            ActivationRoute = route;
+
+            IntPtr queue;
+            Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VTable(_link, 6))(_link, &queue));
+            DispatcherQueue = DispatcherQueue.FromAbi(queue);
+            if (queue != IntPtr.Zero) Marshal.Release(queue);
+
+            IntPtr visual;
+            Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VTable(_link, 9))(_link, &visual));
+            PlacementVisual = Visual.FromAbi(visual);
+            if (visual != IntPtr.Zero) Marshal.Release(visual);
+
+            Check(Marshal.QueryInterface(_link, in SupportsBackdropIid, out IntPtr supports));
+            Target = MarshalInterface<ICompositionSupportsSystemBackdrop>.FromAbi(supports);
+            Marshal.Release(supports);
         }
-
-        // where the activation came from, for the log; "RoGetActivationFactory" or the server dll fallback
-        public string ActivationRoute { get; }
-
-        // true once Close ran
-        public bool IsClosed => _link == IntPtr.Zero;
 
         // creates a link on the compositors thread (the UI thread); throws on any failure, the caller falls back
         public static WinBackdropLink Create(Compositor compositor)
@@ -129,6 +118,41 @@ namespace FluentTaskbarKit
             }
         }
 
+
+        // === public api ===
+
+        // the target to hand to a backdrop controller (AddSystemBackdropTarget)
+        public ICompositionSupportsSystemBackdrop Target { get; }
+
+        // the visual the material is drawn into; the owner parents, sizes and clips it
+        public Visual PlacementVisual { get; }
+
+        // the queue of the thread the link lives on
+        public DispatcherQueue DispatcherQueue { get; }
+
+        // how the material treats its own edge; Inherit 0, Soft 1, Hard 2
+        public CompositionBorderMode BorderMode
+        {
+            get
+            {
+                ThrowIfClosed();
+                int mode;
+                Check(((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VTable(_link, 7))(_link, &mode));
+                return (CompositionBorderMode)mode;
+            }
+            set
+            {
+                ThrowIfClosed();
+                Check(((delegate* unmanaged[Stdcall]<IntPtr, int, int>)VTable(_link, 8))(_link, (int)value));
+            }
+        }
+
+        // where the activation came from, for the log; "RoGetActivationFactory" or the server dll fallback
+        public string ActivationRoute { get; }
+
+        // true once Close ran
+        public bool IsClosed => _link == IntPtr.Zero;
+
         // UI thread only; closes the link for good, the managed wrappers above go dead with it
         public void Close()
         {
@@ -142,30 +166,6 @@ namespace FluentTaskbarKit
 
             Marshal.Release(_link);
             _link = IntPtr.Zero;
-        }
-
-
-        // === constructor ===
-
-        // takes over the link and reads its queue, its visual and its target once
-        private WinBackdropLink(IntPtr link, string route)
-        {
-            _link = link;
-            ActivationRoute = route;
-
-            IntPtr queue;
-            Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VTable(_link, 6))(_link, &queue));
-            DispatcherQueue = DispatcherQueue.FromAbi(queue);
-            if (queue != IntPtr.Zero) Marshal.Release(queue);
-
-            IntPtr visual;
-            Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VTable(_link, 9))(_link, &visual));
-            PlacementVisual = Visual.FromAbi(visual);
-            if (visual != IntPtr.Zero) Marshal.Release(visual);
-
-            Check(Marshal.QueryInterface(_link, in SupportsBackdropIid, out IntPtr supports));
-            Target = MarshalInterface<ICompositionSupportsSystemBackdrop>.FromAbi(supports);
-            Marshal.Release(supports);
         }
 
 

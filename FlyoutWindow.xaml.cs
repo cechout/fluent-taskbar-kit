@@ -43,7 +43,7 @@ namespace FluentTaskbarKit
     {
         // === constants ===
 
-        // card corner radius and stroke, in dip; (CornerRadius and BorderThickness of FlyoutRootBorder)
+        // card corner radius and stroke, in dip; (CornerRadius and BorderThickness of Card)
         private const float CardCornerRadiusDip = 8f;
         private const float CardBorderDip = 1f;
 
@@ -301,14 +301,14 @@ namespace FluentTaskbarKit
             };
 
             // the card slide animates the translation of the window content on its composition visual
-            ElementCompositionPreview.SetIsTranslationEnabled(FlyoutWindowRoot, true);
+            ElementCompositionPreview.SetIsTranslationEnabled(WindowRoot, true);
 
             // escape closes every flyout, as it closes a native one; not the one a control used, such as an open
             // combo box closing its dropdown
-            FlyoutWindowRoot.KeyDown += FlyoutWindowRoot_KeyDown;
+            WindowRoot.KeyDown += WindowRoot_KeyDown;
 
-            RootGrid.Loaded += RootGrid_Loaded;
-            FlyoutRootBorder.SizeChanged += FlyoutRootBorder_SizeChanged;
+            CardContent.Loaded += CardContent_Loaded;
+            Card.SizeChanged += Card_SizeChanged;
             _appWindow.Closing += AppWindow_Closing;
             this.Activated += Window_Activated;
 
@@ -336,7 +336,7 @@ namespace FluentTaskbarKit
 
             if (!_isContentLoaded && CardHeightRequest == null)
             {
-                // off screen until RootGrid_Loaded can measure the body; a card of the requested height opens at once
+                // off screen until CardContent_Loaded can measure the body; a card of the requested height opens at once
                 _isOpenPending = true;
                 _appWindow.MoveAndResize(OffScreenRect);
                 if (Beside != null)
@@ -467,7 +467,7 @@ namespace FluentTaskbarKit
 
         // the content is built and measured:
         // an open that waited for it runs now, a preload hides the window again
-        private void RootGrid_Loaded(object sender, RoutedEventArgs e)
+        private void CardContent_Loaded(object sender, RoutedEventArgs e)
         {
             _isContentLoaded = true;
 
@@ -619,7 +619,7 @@ namespace FluentTaskbarKit
 
         // Escape:
         // closes every flyout
-        private void FlyoutWindowRoot_KeyDown(object sender, KeyRoutedEventArgs e)
+        private void WindowRoot_KeyDown(object sender, KeyRoutedEventArgs e)
         {
             if (e.Key != VirtualKey.Escape) return;
 

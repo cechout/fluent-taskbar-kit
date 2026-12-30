@@ -82,7 +82,7 @@ namespace FluentTaskbarKit
                 rootElement.RequestedTheme = _theme;
             }
 
-            FlyoutRootBorder.RequestedTheme = _theme;
+            Card.RequestedTheme = _theme;
 
             SetConfigurationSourceTheme();
             UpdateAcrylicProperties();
@@ -141,7 +141,7 @@ namespace FluentTaskbarKit
         private void UpdateSolidBackground()
         {
             bool isLight = IsCurrentThemeLight();
-            var themeDictionary = (ResourceDictionary)FlyoutWindowRoot.Resources
+            var themeDictionary = (ResourceDictionary)WindowRoot.Resources
                 .ThemeDictionaries[isLight ? "Light" : "Default"];
 
             var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -150,33 +150,33 @@ namespace FluentTaskbarKit
 
             if (onGlass)
             {
-                FlyoutRootBorder.Background = transparent;
-                FooterBorder.Background = transparent;
-                BodySurface.Background = bodyOverlay;
+                Card.Background = transparent;
+                Footer.Background = transparent;
+                Body.Background = bodyOverlay;
             }
             else if (_material is FlyoutMaterial.Solid or FlyoutMaterial.CustomAcrylic)
             {
-                FlyoutRootBorder.Background = new SolidColorBrush(_tintColor);
-                FooterBorder.Background = transparent;
-                BodySurface.Background = bodyOverlay;
+                Card.Background = new SolidColorBrush(_tintColor);
+                Footer.Background = transparent;
+                Body.Background = bodyOverlay;
             }
             else
             {
-                FlyoutRootBorder.Background = (Brush)themeDictionary["FlyoutWindowBackground"];
-                FooterBorder.Background = (Brush)themeDictionary["FlyoutFooterBackground"];
-                BodySurface.Background = transparent;
+                Card.Background = (Brush)themeDictionary["FlyoutCardBackground"];
+                Footer.Background = (Brush)themeDictionary["FlyoutFooterBackground"];
+                Body.Background = transparent;
             }
 
             // both strokes are translucent: the card stroke the same in every mode, the separator with its own alpha
             // on glass, tuned against the material instead of the opaque surfaces
-            FlyoutRootBorder.BorderBrush = (Brush)themeDictionary["FlyoutWindowBorderBrush"];
-            FooterBorder.BorderBrush = (Brush)themeDictionary[
+            Card.BorderBrush = (Brush)themeDictionary["FlyoutCardBorderBrush"];
+            Footer.BorderBrush = (Brush)themeDictionary[
                 onGlass ? "FlyoutFooterSeparatorOnGlassBrush" : "FlyoutFooterSeparatorBrush"];
 
             // the grain belongs to the system acrylic look, so it shows there only (a controller means Windows
             // transparency is on)
-            Grain.Show(_acrylicController != null && _material == FlyoutMaterial.SystemAcrylic,
-                FlyoutRootBorder.ActualWidth, GrainHeightDip(FlyoutRootBorder.ActualHeight));
+            Grain.SetVisible(_acrylicController != null && _material == FlyoutMaterial.SystemAcrylic,
+                Card.ActualWidth, GrainHeightDip(Card.ActualHeight));
             AnchorGrain(_shadowCardRectPx);
 
             // the shadow opacities follow the theme
@@ -286,13 +286,13 @@ namespace FluentTaskbarKit
             WinBackdropLink? link = null;
             try
             {
-                var compositor = ElementCompositionPreview.GetElementVisual(FlyoutBackdropHost).Compositor;
+                var compositor = ElementCompositionPreview.GetElementVisual(MaterialHost).Compositor;
                 link = WinBackdropLink.Create(compositor);
                 link.BorderMode = BackdropLinkBorderMode;
                 link.PlacementVisual.BorderMode = BackdropPlacementBorderMode;
 
-                ElementCompositionPreview.SetElementChildVisual(FlyoutBackdropHost, link.PlacementVisual);
-                FlyoutBackdropHost.SizeChanged += FlyoutBackdropHost_SizeChanged;
+                ElementCompositionPreview.SetElementChildVisual(MaterialHost, link.PlacementVisual);
+                MaterialHost.SizeChanged += MaterialHost_SizeChanged;
 
                 _backdropLink = link;
                 Debug.WriteLine($"[BackdropLink] created via {link.ActivationRoute}");
@@ -306,7 +306,7 @@ namespace FluentTaskbarKit
 
         // the material stops inside the card stroke, so the stroke lies over the backdrop and the shadow like the
         // native one; sizes are in dip, the inset follows the pixel snapped stroke (a scale change resizes the host)
-        private void FlyoutBackdropHost_SizeChanged(object sender, SizeChangedEventArgs e)
+        private void MaterialHost_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (_backdropLink == null) return;
 
@@ -315,7 +315,7 @@ namespace FluentTaskbarKit
             float height = (float)e.NewSize.Height;
             visual.Size = new Vector2(width, height);
 
-            double scale = FlyoutBackdropHost.XamlRoot?.RasterizationScale ?? 1.0;
+            double scale = MaterialHost.XamlRoot?.RasterizationScale ?? 1.0;
             float inset = (float)(CardStrokePx(scale) / scale);
             // the corners 1 px tighter: clip and stroke antialias the same corner pixels, and their partial coverages
             // left a hairline of backdrop between them; this way the material reaches under the stroke edge there
@@ -335,11 +335,11 @@ namespace FluentTaskbarKit
 
             var link = _backdropLink;
             _backdropLink = null;
-            FlyoutBackdropHost.SizeChanged -= FlyoutBackdropHost_SizeChanged;
+            MaterialHost.SizeChanged -= MaterialHost_SizeChanged;
 
             try
             {
-                ElementCompositionPreview.SetElementChildVisual(FlyoutBackdropHost, null);
+                ElementCompositionPreview.SetElementChildVisual(MaterialHost, null);
             }
             catch
             {
@@ -370,15 +370,15 @@ namespace FluentTaskbarKit
         // === acrylic grain ===
 
         // the grain of the card
-        private AcrylicGrain Grain => _grain ??= new AcrylicGrain(FlyoutNoiseHost, FlyoutNoiseOverlay, FlyoutRootBorder);
+        private AcrylicGrain Grain => _grain ??= new AcrylicGrain(GrainHost, GrainSurface, Card);
 
         // the grain is sized for the tallest card at once, so a height change does not grow a new bitmap on every
         // frame
-        private void FlyoutRootBorder_SizeChanged(object sender, SizeChangedEventArgs e)
+        private void Card_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (!Grain.IsVisible) return;
 
-            Grain.Ensure(e.NewSize.Width, GrainHeightDip(e.NewSize.Height));
+            Grain.EnsureSize(e.NewSize.Width, GrainHeightDip(e.NewSize.Height));
             AnchorGrain(_shadowCardRectPx);
         }
 
@@ -390,12 +390,12 @@ namespace FluentTaskbarKit
         // card grows; (the bitmap is larger than the card, the rounded card clips it)
         private void AnchorGrain(RectInt32 card)
         {
-            if (_shadowScale <= 0 || double.IsNaN(FlyoutNoiseOverlay.Height)) return;
+            if (_shadowScale <= 0 || double.IsNaN(GrainSurface.Height)) return;
 
             double top = !_placement.GrowsDown
-                ? ((card.Height - FlyoutNoiseOverlay.Height) / _shadowScale) - (2 * CardBorderDip)
+                ? ((card.Height - GrainSurface.Height) / _shadowScale) - (2 * CardBorderDip)
                 : 0;
-            Canvas.SetTop(FlyoutNoiseOverlay, top);
+            Canvas.SetTop(GrainSurface, top);
         }
     }
 }
