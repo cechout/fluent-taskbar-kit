@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!--
-    the shared look of the flyouts: the bar metrics and the subtle bar button; merged by the flyout window, the page
-    header and the app, whose footers use the same buttons
+    the shared look of the flyouts: the bar metrics and the subtle bar button; merged by the flyout window, the
+    page header and the app, whose footers use the same buttons
 -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"

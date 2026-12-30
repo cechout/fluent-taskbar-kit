@@ -161,6 +161,8 @@ namespace FluentTaskbarKit
         private const int MDT_EFFECTIVE_DPI = 0;
 
 
+        // === constants ===
+
         // --- animation ---
         // the card slides inside the still window as a composition translation, like the native flyouts, and the
         // window edge on the taskbar side clips it
@@ -181,7 +183,8 @@ namespace FluentTaskbarKit
         public const float ExitFadeEndOpacity = 0.9f;
 
         // page change: the card height and the two pages together, ease-out cubic like the drawer of FluentSensors;
-        // the new page slides in by the offset (from the right going in, from the left going back), the old one fades
+        // the new page slides in by the offset (from the right going in, from the left going back), the page that
+        // leaves fades
         // (first cut)
         public const int PageTransitionMs = 250;
         public const int PageFadeOutMs = 100;
@@ -505,7 +508,7 @@ namespace FluentTaskbarKit
             ElementCompositionPreview.SetIsTranslationEnabled(FlyoutWindowRoot, true);
 
             // escape closes every flyout, as it closes a native one; not the one a control used, such as an open
-            // ComboBox closing its dropdown
+            // combo box closing its dropdown
             FlyoutWindowRoot.KeyDown += FlyoutWindowRoot_KeyDown;
 
             RootGrid.Loaded += RootGrid_Loaded;
@@ -530,6 +533,7 @@ namespace FluentTaskbarKit
             _appWindow.Show(false);
         }
 
+        // opens the flyout at its anchor; the first open waits off screen until the content is measured
         public void ShowFlyout()
         {
             if (IsOpen) return;
@@ -553,6 +557,7 @@ namespace FluentTaskbarKit
             OpenAtAnchor();
         }
 
+        // closes the flyout: the card slides out, then the window hides and the root page shows again
         public void HideFlyout()
         {
             if (_isHiding || !_appWindow.IsVisible) return;
@@ -629,12 +634,14 @@ namespace FluentTaskbarKit
             UpdateSolidBackground();
         }
 
+        // closes an open flyout, opens a closed one
         public void Toggle()
         {
             if (IsOpen) HideFlyout();
             else ShowFlyout();
         }
 
+        // closes every flyout of the app
         public static void HideAll()
         {
             foreach (var flyout in _flyouts) flyout.HideFlyout();
@@ -670,6 +677,8 @@ namespace FluentTaskbarKit
             OpenChanged?.Invoke(true);
         }
 
+        // the content is built and measured:
+        // an open that waited for it runs now, a preload hides the window again
         private void RootGrid_Loaded(object sender, RoutedEventArgs e)
         {
             _isContentLoaded = true;
@@ -715,7 +724,7 @@ namespace FluentTaskbarKit
 
         // === pages ===
 
-        // one page in the body: its header (none on the root) and its content top aligned in a scroll viewer of its
+        // one page in the body: its page header (none on the root) and its content top aligned in a scroll viewer of its
         // own
         private sealed class PageLayer
         {
@@ -798,7 +807,7 @@ namespace FluentTaskbarKit
             };
 
             // held at the body height of its card by UpdateCardHeight, top aligned while the card moves to it
-            // rows: the header, the fixed top of the page, the scrolling content
+            // rows: the page header, the fixed top of the page, the scrolling content
             var root = new Grid { VerticalAlignment = VerticalAlignment.Top };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -806,7 +815,7 @@ namespace FluentTaskbarKit
             Grid.SetRow(scroller, 2);
             root.Children.Add(scroller);
 
-            // after the scroll viewer, so the line under the header lies over the content
+            // after the scroll viewer, so the line under the page header lies over the content
             FlyoutPageHeader? header = null;
             if (page != null)
             {
@@ -815,7 +824,7 @@ namespace FluentTaskbarKit
                 root.Children.Add(header);
             }
 
-            // the fixed top takes the scroll line from the header, since the content scrolls under it
+            // the fixed top takes the scroll line from the page header, since the content scrolls under it
             Grid? top = null;
             Border? topLine = null;
             if (page?.Top is UIElement topContent)
@@ -868,7 +877,7 @@ namespace FluentTaskbarKit
 
         private bool IsRequestedHeight(PageLayer layer) => CardHeightRequest != null && layer == _layers[0];
 
-        // the new page slides in and the old one fades, while the card moves to the height of the new one; without a
+        // the new page slides in and the page that leaves fades, while the card moves to the height of the new one; without a
         // shown card, or on the window level construction, the change is immediate
         private void ChangePage(PageLayer from, PageLayer to, bool forward)
         {
@@ -929,7 +938,7 @@ namespace FluentTaskbarKit
             visual.StartAnimation("Translation", slide);
         }
 
-        // ends a page change in flight at its end state: the old page gone, the new one in place, the card at its
+        // ends a page change in flight at its end state: the page that left gone, the new one in place, the card at its
         // height
         private void CompletePageChange()
         {
@@ -1046,7 +1055,7 @@ namespace FluentTaskbarKit
         private ContentDialog? _dialog;
 
         // a part of the shown page takes the place of another, a tab of the page: it slides in from the side of the
-        // change as a page does, and the card moves to the new height; collapse the old part first
+        // change as a page does, and the card moves to the new height; collapse the part it replaces first
         public void SlideIn(UIElement element, bool forward)
         {
             if (!IsOpen || !_isPlaced || !_isCardWindow)
@@ -1136,7 +1145,7 @@ namespace FluentTaskbarKit
         // so material and shadow cut-out start behind that
         private static double CardStrokePx(double scale) => Math.Max(1.0, Math.Round(CardBorderDip * scale));
 
-        // drops the link for good: no controller may target it any more (UI thread only, see _backdropLink)
+        // drops the link for good: no controller may target it from here on (UI thread only, see _backdropLink)
         private void RetireBackdropLink()
         {
             if (_backdropLink == null) return;
@@ -1324,7 +1333,7 @@ namespace FluentTaskbarKit
 
         private float OpenSlideDistanceDip => (float)(SlideDistanceDip * SlideDistanceScale);
 
-        // drops a close in flight, so its completion no longer hides the window (a reopen during the close)
+        // drops a close in flight, so its completion does not hide the window (a reopen during the close)
         private void CancelSlideOut()
         {
             _exitBatch = null;
@@ -1387,7 +1396,7 @@ namespace FluentTaskbarKit
         // - beside a vertical taskbar the card grows away from the anchored end, or to the other side when the tallest
         //   card would leave the work area there
         // the strip spans the whole height the card can take under the cap, so a new card height while open only
-        // moves XAML margins (a window resized while shown draws each new frame at the old content position for a
+        // moves XAML margins (a window resized while shown draws each new frame at the content position of the frame before for a
         // moment, which reads as a jitter)
         private Placement ComputePlacement()
         {
@@ -1902,7 +1911,7 @@ namespace FluentTaskbarKit
         // --- memory leak: FlyoutWindow never released after close ---
         // problem: WinUI 3 never releases a closed secondary Window (confirmed, still open, even with empty content):
         // https://github.com/microsoft/microsoft-ui-xaml/issues/9063
-        // fix: hide instead of closing; FlyoutHost keeps every flyout for the life of the app
+        // fix: hide instead of closing; the app keeps every flyout for its whole life
         private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
         {
             args.Cancel = true;
@@ -2136,9 +2145,11 @@ namespace FluentTaskbarKit
         // === card shadow ===
 
         // the Windows shell shadow (Quick Settings), fitted over every margin pixel of a 1022 px card at 175 percent:
-        // three layers composed as 1 - (1 - a1)(1 - a2)(1 - a3), each a box around the card with Gaussian blurred
-        // edges; same geometry in both themes, light about half as strong; only with Windows transparency on, the
-        // shell draws none without it
+        // - three layers composed as 1 - (1 - a1)(1 - a2)(1 - a3), each a box around the card with Gaussian blurred
+        //   edges
+        // - same geometry in both themes, light about half as strong
+        // - only with Windows transparency on, the shell draws none without it
+        //
         // the third layer fades the sides out toward the top, over a stretch that grows with the card height, so its
         // top edge scales
         private const double ShadowFitScale = 1.75;

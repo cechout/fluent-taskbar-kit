@@ -401,6 +401,7 @@ namespace FluentTaskbarKit.Taskbar
             catch { }
         }
 
+
         // === embedding ===
 
         // finds the target taskbar (FindTargetTaskbar), calculates placement, and reparents into it via SetParent
@@ -619,7 +620,7 @@ namespace FluentTaskbarKit.Taskbar
             var previous = _currentScreenRect;
             _currentScreenRect = screenRect;
 
-            // no room any more: fade out, then shrink to nothing
+            // no room left: fade out, then shrink to nothing
             if (HasLength(previous) && !HasLength(screenRect))
             {
                 StopMoveAnimation();
@@ -832,8 +833,8 @@ namespace FluentTaskbarKit.Taskbar
             };
         }
 
-        // retries a few times before giving up; a transient failure (start menu open, another app mid-embed, a dormant
-        // Widgets host) usually clears a moment later
+        // retries a few times before giving up; a transient failure (start menu open, another app mid-embed, a
+        // dormant Widgets host) usually clears a moment later
         private void RetryOrReportFailure(string reason)
         {
             _embedAttempt++;
@@ -984,6 +985,7 @@ namespace FluentTaskbarKit.Taskbar
 
             UpdateVisualState();
         }
+
 
         // === taskbar tracking ===
 
@@ -1487,7 +1489,7 @@ namespace FluentTaskbarKit.Taskbar
             _suppressClick = false;
 
             // skip all drag bookkeeping while the position is locked or follows the tray; press feedback and
-            // click-to-toggle stay live
+            // the click that toggles stay live
             if (!App.IsPositionLocked && !App.IsBeforeTray && NativeMethods.GetCursorPos(out var cursorPos))
             {
                 _dragTaskbar = FindTargetTaskbar(WinTaskbarService.Instance.DiscoverNow());

@@ -43,7 +43,7 @@ namespace FluentTaskbarKit.Taskbar
 
         public bool IsRegistered { get; private set; }
 
-        // replaces the previous shortcut; false when another app holds it or Windows reserves it
+        // registers the shortcut in place of the one before; false when another app holds it or Windows reserves it
         public bool Register(uint modifiers, uint virtualKey)
         {
             Unregister();
