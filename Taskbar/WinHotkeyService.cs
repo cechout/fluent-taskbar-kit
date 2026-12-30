@@ -12,7 +12,7 @@ namespace FluentTaskbarKit.Taskbar
     // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey
     public class WinHotkeyService
     {
-        // === fields ===
+        // === constants ===
 
         // RegisterHotKey modifier flags
         public const uint ModAlt = 0x1;
@@ -24,14 +24,17 @@ namespace FluentTaskbarKit.Taskbar
         private const int HotkeyId = 1;
         private const int ProbeHotkeyId = 2; // IsAvailable
 
+
+        // === fields ===
+
+        // the message-only window and its window procedure (kept, so it is not collected)
         private IntPtr _messageWindowHwnd;
         private NativeMethods.WndProc? _wndProcDelegate;
 
 
         // === singleton instance ===
 
-        private static readonly WinHotkeyService _instance = new WinHotkeyService();
-        public static WinHotkeyService Instance => _instance;
+        public static WinHotkeyService Instance { get; } = new();
 
 
         // === constructor ===
@@ -41,6 +44,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === public api ===
 
+        // true while the shortcut is registered
         public bool IsRegistered { get; private set; }
 
         // registers the shortcut in place of the one before; false when another app holds it or Windows reserves it
@@ -54,6 +58,7 @@ namespace FluentTaskbarKit.Taskbar
             return IsRegistered;
         }
 
+        // releases the shortcut
         public void Unregister()
         {
             if (!IsRegistered) return;
@@ -82,21 +87,13 @@ namespace FluentTaskbarKit.Taskbar
         // "Ctrl", "Alt", "S"; the modifiers in the order Windows writes them, the key last
         public static IReadOnlyList<string> FormatKeys(uint modifiers, uint virtualKey)
         {
-            var keys = FormatModifiers(modifiers);
+            var keys = ModifierNames(modifiers);
             keys.Add(FormatKey(virtualKey));
             return keys;
         }
 
         // the modifiers alone, while they are held before the key
-        public static List<string> FormatModifiers(uint modifiers)
-        {
-            var keys = new List<string>();
-            if ((modifiers & ModControl) != 0) keys.Add("Ctrl");
-            if ((modifiers & ModAlt) != 0) keys.Add("Alt");
-            if ((modifiers & ModShift) != 0) keys.Add("Shift");
-            if ((modifiers & ModWin) != 0) keys.Add("Win");
-            return keys;
-        }
+        public static IReadOnlyList<string> FormatModifiers(uint modifiers) => ModifierNames(modifiers);
 
 
         // === events ===
@@ -107,28 +104,28 @@ namespace FluentTaskbarKit.Taskbar
 
         // === private helpers ===
 
+        // "Ctrl", "Alt", "Shift", "Win", those that are set
+        private static List<string> ModifierNames(uint modifiers)
+        {
+            var keys = new List<string>();
+            if ((modifiers & ModControl) != 0) keys.Add("Ctrl");
+            if ((modifiers & ModAlt) != 0) keys.Add("Alt");
+            if ((modifiers & ModShift) != 0) keys.Add("Shift");
+            if ((modifiers & ModWin) != 0) keys.Add("Win");
+            return keys;
+        }
+
+        // creates the message-only window that receives WM_HOTKEY, once
         private void EnsureMessageWindow()
         {
             if (_messageWindowHwnd != IntPtr.Zero) return;
 
             _wndProcDelegate = HandleWindowMessage;
-
-            var wndClass = new NativeMethods.WNDCLASSEX
-            {
-                cbSize = (uint)Marshal.SizeOf<NativeMethods.WNDCLASSEX>(),
-                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProcDelegate),
-                hInstance = NativeMethods.GetModuleHandleW(null),
-                lpszClassName = MessageWindowClassName
-            };
-            NativeMethods.RegisterClassExW(ref wndClass);
-
-            // HWND_MESSAGE as parent makes it message-only
-            _messageWindowHwnd = NativeMethods.CreateWindowExW(
-                0, MessageWindowClassName, null, 0,
-                0, 0, 0, 0,
-                NativeMethods.HWND_MESSAGE, IntPtr.Zero, wndClass.hInstance, IntPtr.Zero);
+            _messageWindowHwnd = NativeMethods.CreateMessageWindow(MessageWindowClassName, _wndProcDelegate);
         }
 
+        // WM_HOTKEY with the id of the shortcut:
+        // raises Pressed
         private IntPtr HandleWindowMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
         {
             if (msg == NativeMethods.WM_HOTKEY && wParam == HotkeyId)

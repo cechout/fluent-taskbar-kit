@@ -13,7 +13,7 @@ namespace FluentTaskbarKit.Taskbar
     // optional enrichment; any query can return null and placement must still work
     public class WinTaskbarUiaProbe
     {
-        // === fields ===
+        // === constants ===
 
         // the longest a round trip to a hung explorer.exe blocks the caller; also the native
         // ConnectionTimeout and TransactionTimeout
@@ -27,7 +27,6 @@ namespace FluentTaskbarKit.Taskbar
         // confirmed against live UIA tree dumps
         // TaskbarFrame is an AutomationId, TrayNotifyWnd a classic Win32 child class name
         private const string TaskbarFrameAutomationId = "TaskbarFrame";
-        private const string TrayClassName = "TrayNotifyWnd";
         private const string WidgetsButtonAutomationId = "WidgetsButton";
 
         // the children of TaskbarFrame that are buttons: start, search and task view, then one per app
@@ -38,6 +37,10 @@ namespace FluentTaskbarKit.Taskbar
         // keeps at least the clock and notification button (SystemTray.OmniButton)
         private const string SystemTrayIconAutomationId = "SystemTrayIcon";
 
+
+        // === fields ===
+
+        // the last snapshot per taskbar with its time, and the automation object; both under the lock
         private readonly object _lock = new();
         private readonly Dictionary<IntPtr, (WinTaskbarUiaSnapshot? Snapshot, DateTime QueriedAt)> _cache = new();
 
@@ -46,8 +49,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === singleton instance ===
 
-        private static readonly WinTaskbarUiaProbe _instance = new WinTaskbarUiaProbe();
-        public static WinTaskbarUiaProbe Instance => _instance;
+        public static WinTaskbarUiaProbe Instance { get; } = new();
 
 
         // === constructor ===
@@ -119,6 +121,9 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+
+        // === private helpers ===
+
         // the bounds around every element whose cached class name passes; empty ones are skipped
         private static RectInt32? UnionOf(IUIAutomationElementArray? elements, Func<string, bool> isPart)
         {
@@ -142,9 +147,6 @@ namespace FluentTaskbarKit.Taskbar
             return right > left ? new RectInt32(left, top, right - left, bottom - top) : null;
         }
 
-
-        // === private helpers ===
-
         // UIA is synchronous COM without cancellation; on a hung explorer.exe the worker stays
         // blocked and this stops waiting
         private static WinTaskbarUiaSnapshot? RunWithTimeout(Func<WinTaskbarUiaSnapshot?> query)
@@ -164,7 +166,7 @@ namespace FluentTaskbarKit.Taskbar
 
                 return new WinTaskbarUiaSnapshot(
                     Frame: ToUiaElement(FindDescendant(automation, root, UIA_PropertyIds.UIA_AutomationIdPropertyId, TaskbarFrameAutomationId)),
-                    Tray: ToUiaElement(FindDescendant(automation, root, UIA_PropertyIds.UIA_ClassNamePropertyId, TrayClassName)),
+                    Tray: ToUiaElement(FindDescendant(automation, root, UIA_PropertyIds.UIA_ClassNamePropertyId, NativeMethods.TrayClassName)),
                     WidgetsButton: ToUiaElement(FindDescendant(automation, root, UIA_PropertyIds.UIA_AutomationIdPropertyId, WidgetsButtonAutomationId))
                 );
             }
@@ -199,6 +201,7 @@ namespace FluentTaskbarKit.Taskbar
             return root.FindFirst(TreeScope.TreeScope_Descendants, condition);
         }
 
+        // the rect, class name and automation id of an element as they are now; null for no element
         private static WinTaskbarUiaElement? ToUiaElement(IUIAutomationElement? element)
         {
             if (element == null) return null;

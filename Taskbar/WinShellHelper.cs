@@ -18,15 +18,22 @@ namespace FluentTaskbarKit.Taskbar
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         private static extern bool SendNotifyMessage(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam);
 
+        // the broadcast that tells Explorer a taskbar setting changed, and the setting that shows the Widgets button
         private static readonly IntPtr HWND_BROADCAST = new IntPtr(0xffff);
         private const uint WM_SETTINGCHANGE = 0x001A;
         private const string AdvancedRegistryKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
         private const string TaskbarDaValueName = "TaskbarDa";
 
+        // in ms; what Explorer gets to take each step over
+        private const int ToggleOnDelayMs = 250; // after the Widgets button is switched on
+        private const int ToggleBackDelayMs = 200; // after it is switched off again
+        private const int ProtocolLaunchDelayMs = 300; // after ms-widgets is started
 
-        // === public methods ===
 
-        // wakes the widgets host by briefly toggling TaskbarDa and notifying Explorer
+        // === public api ===
+
+        // wakes the widgets host by briefly toggling TaskbarDa and notifying Explorer;
+        // false when neither the toggle nor the protocol launch worked
         internal static async Task<bool> WakeWidgetsSubsystemAsync()
         {
             try
@@ -41,7 +48,7 @@ namespace FluentTaskbarKit.Taskbar
                     key.SetValue(TaskbarDaValueName, 1, RegistryValueKind.DWord);
                     SendNotifyMessage(HWND_BROADCAST, WM_SETTINGCHANGE, UIntPtr.Zero, "TraySettings");
 
-                    await Task.Delay(250);
+                    await Task.Delay(ToggleOnDelayMs);
 
                     if (currentValue == 0)
                     {
@@ -49,7 +56,7 @@ namespace FluentTaskbarKit.Taskbar
                         SendNotifyMessage(HWND_BROADCAST, WM_SETTINGCHANGE, UIntPtr.Zero, "TraySettings");
                     }
 
-                    await Task.Delay(200);
+                    await Task.Delay(ToggleBackDelayMs);
                     return true;
                 }
             }
@@ -68,7 +75,7 @@ namespace FluentTaskbarKit.Taskbar
                     CreateNoWindow = true
                 };
                 using var process = Process.Start(psi);
-                await Task.Delay(300);
+                await Task.Delay(ProtocolLaunchDelayMs);
                 return true;
             }
             catch

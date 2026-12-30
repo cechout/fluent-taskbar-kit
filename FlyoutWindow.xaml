@@ -5,11 +5,22 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
+        flyout:
+        - shadow
+        - material
+        - card
+            - grain
+            - body
+                - pages
+                - shelf
+            - footer
+            - dialog
+
         the window around the card: a transparent strip as tall as the tallest card, the card at its taskbar end and a
         margin around it the shadow falls into; set as the margin of the card and its material in code (zero on the
         window level construction); the transparent fill swallows clicks into it, the window region the rest
     -->
-    <Grid x:Name="FlyoutWindowRoot" Background="Transparent">
+    <Grid x:Name="WindowRoot" Background="Transparent">
         <Grid.Resources>
             <ResourceDictionary>
                 <ResourceDictionary.MergedDictionaries>
@@ -23,9 +34,9 @@
                 <ResourceDictionary.ThemeDictionaries>
                     <ResourceDictionary x:Key="Default">
                         <!--  card with Windows transparency off; reads as #292929  -->
-                        <SolidColorBrush x:Key="FlyoutWindowBackground" Color="#242424" />
+                        <SolidColorBrush x:Key="FlyoutCardBackground" Color="#242424" />
                         <!--  card stroke; the native window stroke (SurfaceStrokeColorDefault)  -->
-                        <SolidColorBrush x:Key="FlyoutWindowBorderBrush" Color="#66757575" />
+                        <SolidColorBrush x:Key="FlyoutCardBorderBrush" Color="#66757575" />
                         <!--  body over the acrylic; (lifts it off the footer, which shows the bare material)  -->
                         <SolidColorBrush x:Key="FlyoutBodyBackground" Color="#09FFFFFF" />
                         <!--  footer with Windows transparency off; reads as #222222  -->
@@ -36,8 +47,8 @@
                     </ResourceDictionary>
 
                     <ResourceDictionary x:Key="Light">
-                        <SolidColorBrush x:Key="FlyoutWindowBackground" Color="#F2F2F2" />
-                        <SolidColorBrush x:Key="FlyoutWindowBorderBrush" Color="#66757575" />
+                        <SolidColorBrush x:Key="FlyoutCardBackground" Color="#F2F2F2" />
+                        <SolidColorBrush x:Key="FlyoutCardBorderBrush" Color="#66757575" />
                         <SolidColorBrush x:Key="FlyoutBodyBackground" Color="#41FFFFFF" />
                         <SolidColorBrush x:Key="FlyoutFooterBackground" Color="#EEEEEE" />
                         <SolidColorBrush x:Key="FlyoutFooterSeparatorBrush" Color="#13000000" />
@@ -47,48 +58,53 @@
             </ResourceDictionary>
         </Grid.Resources>
 
-        <!--  the shadow: a bitmap over the whole window, computed in RenderCardShadow  -->
-        <!--  (in a canvas, so the layout never clips it while a height change stretches it past the window)  -->
+        <!--
+            shadow:
+            a bitmap over the whole window, computed in RenderCardShadow; (in a canvas, so the layout never clips it
+            while a height change stretches it past the window)
+        -->
         <Canvas IsHitTestVisible="False">
             <Image
-                x:Name="FlyoutShadowImage"
+                x:Name="ShadowImage"
                 IsHitTestVisible="False"
                 Stretch="Fill"
                 Visibility="Collapsed" />
         </Canvas>
 
-        <!--  the material: the backdrop link visual hangs here, behind the card, sized and clipped to it in code  -->
-        <Grid x:Name="FlyoutBackdropHost" IsHitTestVisible="False" />
+        <!--  material; the backdrop link visual hangs here, behind the card, sized and clipped to it in code  -->
+        <Grid x:Name="MaterialHost" IsHitTestVisible="False" />
 
+        <!--  card; stroke and corners, and the fill while Windows transparency is off (see UpdateSolidBackground)  -->
         <Border
-            x:Name="FlyoutRootBorder"
-            Background="{ThemeResource FlyoutWindowBackground}"
-            BorderBrush="{ThemeResource FlyoutWindowBorderBrush}"
+            x:Name="Card"
+            Background="{ThemeResource FlyoutCardBackground}"
+            BorderBrush="{ThemeResource FlyoutCardBorderBrush}"
             BorderThickness="1"
             CornerRadius="8">
 
-            <Grid x:Name="RootGrid" Background="Transparent">
+            <Grid x:Name="CardContent" Background="Transparent">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!--
-                    acrylic grain: the material paints noise last, the backdrop controller does not; below every fill,
+                    grain:
+                    the material paints noise last, the backdrop controller does not; below every fill,
                     so it grains the material and not the text; a canvas, since the rectangle is sized in physical
                     pixels and scaled down from code
                 -->
                 <Canvas
-                    x:Name="FlyoutNoiseHost"
+                    x:Name="GrainHost"
                     Grid.RowSpan="2"
                     IsHitTestVisible="False"
                     Visibility="Collapsed">
-                    <Rectangle x:Name="FlyoutNoiseOverlay" />
+                    <Rectangle x:Name="GrainSurface" />
                 </Canvas>
 
-                <!--  body: one layer per page, the root page first; (built in code, see CreateLayer)  -->
+                <!--  body; pages over the shelf, its corners one stroke tighter than the card  -->
                 <Grid
-                    x:Name="BodySurface"
+                    x:Name="Body"
                     Grid.Row="0"
                     Background="{ThemeResource FlyoutBodyBackground}"
                     CornerRadius="7,7,0,0">
@@ -96,18 +112,19 @@
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
+                    <!--  pages; one layer per page, the root page first (built in code, see CreateLayer)  -->
                     <Grid x:Name="PageHost" />
 
-                    <!--  the shelf: a section on the body over the footer that stays while the pages change, see Shelf  -->
+                    <!--  shelf; a section on the body over the footer that stays while the pages change, see Shelf  -->
                     <ContentPresenter
                         x:Name="ShelfPresenter"
                         Grid.Row="1"
                         Visibility="Collapsed" />
                 </Grid>
 
-                <!--  footer; (collapsed for a flyout without one)  -->
+                <!--  footer; a line on top, the bare material under it (collapsed for a flyout without one)  -->
                 <Border
-                    x:Name="FooterBorder"
+                    x:Name="Footer"
                     Grid.Row="1"
                     Background="{ThemeResource FlyoutFooterBackground}"
                     BorderBrush="{ThemeResource FlyoutFooterSeparatorBrush}"
@@ -117,7 +134,7 @@
                     <ContentPresenter x:Name="FooterPresenter" />
                 </Border>
 
-                <!--  a dialog over the whole card, see ShowDialogAsync  -->
+                <!--  dialog; over the whole card, see ShowDialogAsync  -->
                 <Grid x:Name="DialogHost" Grid.RowSpan="2" />
             </Grid>
         </Border>

@@ -7,11 +7,13 @@ namespace FluentTaskbarKit.Taskbar
     // the screen rect of the widget from the taskbar geometry
     public static class TaskbarWidgetPlacement
     {
-        // physical pixels at the taskbar DPI
+        // === public api ===
+
+        // the screen rect of the widget, in physical pixels at the taskbar DPI;
         // offset and length run along the taskbar, the margins across it:
         // - inner: the side facing the desktop
         // - outer: the side facing the screen edge
-        public static RectInt32 Calculate(WinTaskbarInfo taskbar, TaskbarAnchor anchor, int offset, int length, int innerMarginPx, int outerMarginPx)
+        public static RectInt32 Calculate(WinTaskbarInfo taskbar, TaskbarEnd end, int offset, int length, int innerMarginPx, int outerMarginPx)
         {
             var bar = taskbar.Rect;
 
@@ -24,10 +26,10 @@ namespace FluentTaskbarKit.Taskbar
                 thickness = 1;
             }
 
-            int along = anchor switch
+            int along = end switch
             {
-                TaskbarAnchor.Start => offset,
-                TaskbarAnchor.End => barLength - length - offset,
+                TaskbarEnd.Start => offset,
+                TaskbarEnd.End => barLength - length - offset,
                 _ => offset
             };
 

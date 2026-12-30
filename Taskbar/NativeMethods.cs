@@ -76,6 +76,11 @@ namespace FluentTaskbarKit.Taskbar
 
         // === window lookup ===
 
+        // the window classes of the taskbar; the tray only exists on the main one
+        internal const string TaskbarClassName = "Shell_TrayWnd";
+        internal const string SecondaryTaskbarClassName = "Shell_SecondaryTrayWnd";
+        internal const string TrayClassName = "TrayNotifyWnd";
+
         // walks the top level windows of a class through hWndChildAfter, the only way past the first match
         // (every Shell_SecondaryTrayWnd)
         // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindowexw
@@ -105,6 +110,12 @@ namespace FluentTaskbarKit.Taskbar
 
 
         // === appbar (taskbar position / autohide state) ===
+
+        // the screen edge of a taskbar, as ABM_GETTASKBARPOS answers it
+        internal const uint ABE_LEFT = 0;
+        internal const uint ABE_TOP = 1;
+        internal const uint ABE_RIGHT = 2;
+        internal const uint ABE_BOTTOM = 3;
 
         internal const uint ABM_GETSTATE = 0x4;
         internal const uint ABM_GETTASKBARPOS = 0x5;
@@ -138,6 +149,25 @@ namespace FluentTaskbarKit.Taskbar
             uint dwExStyle, string lpClassName, string? lpWindowName, uint dwStyle,
             int x, int y, int nWidth, int nHeight,
             IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
+
+        // a message-only window of its own class for the window procedure; the caller keeps the delegate alive
+        internal static IntPtr CreateMessageWindow(string className, WndProc wndProc)
+        {
+            var wndClass = new WNDCLASSEX
+            {
+                cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(wndProc),
+                hInstance = GetModuleHandleW(null),
+                lpszClassName = className
+            };
+            RegisterClassExW(ref wndClass);
+
+            // HWND_MESSAGE as parent makes it message-only
+            return CreateWindowExW(
+                0, className, null, 0,
+                0, 0, 0, 0,
+                HWND_MESSAGE, IntPtr.Zero, wndClass.hInstance, IntPtr.Zero);
+        }
 
         // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow
         [LibraryImport("user32.dll", SetLastError = true)]
@@ -269,6 +299,11 @@ namespace FluentTaskbarKit.Taskbar
             public IntPtr hwndTrack;
             public uint dwHoverTime;
         }
+
+        internal const uint WM_SETCURSOR = 0x0020;
+        internal const uint WM_NCDESTROY = 0x0082;
+        internal const uint WM_MOUSEMOVE = 0x0200;
+        internal const uint WM_MOUSELEAVE = 0x02A3;
 
         internal const uint TME_LEAVE = 0x00000002;
         internal const uint TME_HOVER = 0x00000001;

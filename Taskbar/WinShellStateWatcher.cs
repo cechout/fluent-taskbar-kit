@@ -6,18 +6,22 @@ using System.Threading.Tasks;
 namespace FluentTaskbarKit.Taskbar
 {
     // the shell state watcher:
-    // watches for explorer.exe restarts and fullscreen apps;
-    // StartWatching runs on the UI thread, since a thread pool thread has no message pump for TaskbarCreated
+    // watches for explorer.exe restarts, and says on request whether a fullscreen app is in front;
+    // Start runs on the UI thread, since a thread pool thread has no message pump for TaskbarCreated
     // https://learn.microsoft.com/en-us/windows/win32/shell/taskbar#taskbar-creation-notification
     public class WinShellStateWatcher
     {
-        // === fields ===
+        // === constants ===
 
         // the wait after TaskbarCreated, so explorer.exe can finish its new taskbar windows
         private const int StabilizationDelayMs = 1500;
 
         private const string MessageWindowClassName = "FluentTaskbarKitShellStateWatcher";
 
+
+        // === fields ===
+
+        // the message-only window, its window procedure (kept, so it is not collected), and the id of TaskbarCreated
         private IntPtr _messageWindowHwnd;
         private NativeMethods.WndProc? _wndProcDelegate;
         private uint _taskbarCreatedMessageId;
@@ -25,8 +29,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === singleton instance ===
 
-        private static readonly WinShellStateWatcher _instance = new WinShellStateWatcher();
-        public static WinShellStateWatcher Instance => _instance;
+        public static WinShellStateWatcher Instance { get; } = new();
 
 
         // === constructor ===
@@ -37,30 +40,17 @@ namespace FluentTaskbarKit.Taskbar
         // === public api ===
 
         // creates a message-only window for the TaskbarCreated broadcast
-        public void StartWatching()
+        public void Start()
         {
             if (_messageWindowHwnd != IntPtr.Zero) return;
 
             _taskbarCreatedMessageId = NativeMethods.RegisterWindowMessageW("TaskbarCreated");
             _wndProcDelegate = HandleWindowMessage;
-
-            var wndClass = new NativeMethods.WNDCLASSEX
-            {
-                cbSize = (uint)Marshal.SizeOf<NativeMethods.WNDCLASSEX>(),
-                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProcDelegate),
-                hInstance = NativeMethods.GetModuleHandleW(null),
-                lpszClassName = MessageWindowClassName
-            };
-            NativeMethods.RegisterClassExW(ref wndClass);
-
-            // HWND_MESSAGE as parent makes it message-only
-            _messageWindowHwnd = NativeMethods.CreateWindowExW(
-                0, MessageWindowClassName, null, 0,
-                0, 0, 0, 0,
-                NativeMethods.HWND_MESSAGE, IntPtr.Zero, wndClass.hInstance, IntPtr.Zero);
+            _messageWindowHwnd = NativeMethods.CreateMessageWindow(MessageWindowClassName, _wndProcDelegate);
         }
 
-        public void StopWatching()
+        // destroys the message-only window
+        public void Stop()
         {
             if (_messageWindowHwnd == IntPtr.Zero) return;
 
@@ -100,6 +90,8 @@ namespace FluentTaskbarKit.Taskbar
 
         // === private helpers ===
 
+        // TaskbarCreated:
+        // raises ExplorerRestarted after the stabilization delay
         private IntPtr HandleWindowMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
         {
             if (msg == _taskbarCreatedMessageId)
@@ -117,6 +109,7 @@ namespace FluentTaskbarKit.Taskbar
             ExplorerRestarted?.Invoke();
         }
 
+        // true for the window of a taskbar the taskbar service knows
         private static bool IsTaskbarWindow(IntPtr hwnd)
         {
             foreach (var taskbar in WinTaskbarService.Instance.CurrentTaskbars)

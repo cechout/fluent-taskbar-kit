@@ -12,29 +12,38 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <!--  the title row of the FluentSensors flyout, the back button where its buttons sit  -->
+    <!--
+        page header:
+        - back-button
+        - page title
+        - line
+
+        built as the title row of the FluentSensors flyout, the back-button where its buttons sit
+    -->
     <Grid>
-        <Grid Padding="{StaticResource FlyoutHeaderRowPadding}">
+        <!--  back-button and page title  -->
+        <Grid Padding="{StaticResource FlyoutPageHeaderPadding}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!--  name and tooltip set in code, from FlyoutWindow.BackButtonName  -->
+            <!--  back-button; (name and tooltip are set in code, from FlyoutWindow.BackButtonName)  -->
             <Button
                 x:Name="BackButton"
-                Width="40"
-                Height="40"
+                Width="{StaticResource FlyoutBackButtonSize}"
+                Height="{StaticResource FlyoutBackButtonSize}"
                 Padding="0"
                 Click="BackButton_Click"
                 Style="{StaticResource SubtleBarButtonStyle}">
-                <FontIcon FontSize="16" Glyph="&#xE72B;" />
+                <FontIcon FontSize="{StaticResource FlyoutBackIconSize}" Glyph="&#xE72B;" />
             </Button>
 
+            <!--  page title; one line, cut with an ellipsis  -->
             <TextBlock
                 x:Name="TitleText"
                 Grid.Column="1"
-                Margin="{StaticResource FlyoutHeaderTitleMargin}"
+                Margin="{StaticResource FlyoutPageTitleMargin}"
                 VerticalAlignment="Center"
                 Style="{StaticResource BodyTextBlockStyle}"
                 TextTrimming="CharacterEllipsis"
@@ -42,11 +51,12 @@
         </Grid>
 
         <!--
-            the line under the page header, edge to edge and over the first pixel row of the content, only while the
-            content scrolls (as the separator under the title row of FluentSensors)
+            line:
+            under the page header, edge to edge and over the first pixel row of the content; shows only while the
+            content is scrolled (as the separator under the title row of FluentSensors)
         -->
         <Border
-            x:Name="Line"
+            x:Name="ScrollLine"
             Height="1"
             Margin="0,0,0,-1"
             VerticalAlignment="Bottom"

@@ -17,7 +17,6 @@ namespace FluentTaskbarKit
         }
 
 
-
         // === public api ===
 
         // the text in the page header

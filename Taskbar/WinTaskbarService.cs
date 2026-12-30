@@ -13,10 +13,15 @@ namespace FluentTaskbarKit.Taskbar
     // finds every taskbar (Shell_TrayWnd, one Shell_SecondaryTrayWnd per extra monitor) and polls their geometry
     public class WinTaskbarService
     {
-        // === fields ===
+        // === constants ===
 
         private const int PollIntervalMs = 1000;
+        private const int StopTimeoutMs = 2000; // how long Stop waits for the polling loop
 
+
+        // === fields ===
+
+        // the taskbars of the last poll, under the lock; the polling loop and what cancels it
         private readonly object _lock = new();
         private List<WinTaskbarInfo> _taskbars = new();
         private CancellationTokenSource? _cts;
@@ -25,8 +30,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === singleton instance ===
 
-        private static readonly WinTaskbarService _instance = new WinTaskbarService();
-        public static WinTaskbarService Instance => _instance;
+        public static WinTaskbarService Instance { get; } = new();
 
 
         // === constructor ===
@@ -42,7 +46,8 @@ namespace FluentTaskbarKit.Taskbar
             get { lock (_lock) return _taskbars; }
         }
 
-        public void StartMonitoring()
+        // starts the polling loop on a worker
+        public void Start()
         {
             if (_cts != null) return;
 
@@ -50,12 +55,13 @@ namespace FluentTaskbarKit.Taskbar
             _loopTask = Task.Run(() => LoopAsync(_cts.Token));
         }
 
-        public void StopMonitoring()
+        // cancels the polling loop and waits for it to end, up to StopTimeoutMs
+        public void Stop()
         {
             if (_cts == null) return;
 
             _cts.Cancel();
-            _loopTask?.Wait(2000);
+            _loopTask?.Wait(StopTimeoutMs);
 
             _cts = null;
             _loopTask = null;
@@ -113,17 +119,18 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+        // every taskbar now: the primary one first, then the secondary ones
         private static List<WinTaskbarInfo> FindAllTaskbars()
         {
             var result = new List<WinTaskbarInfo>();
 
-            foreach (var hwnd in FindAllWindowsByClass("Shell_TrayWnd"))
+            foreach (var hwnd in FindAllWindowsByClass(NativeMethods.TaskbarClassName))
             {
                 var info = BuildTaskbarInfo(hwnd);
                 if (info != null) result.Add(info);
             }
 
-            foreach (var hwnd in FindAllWindowsByClass("Shell_SecondaryTrayWnd"))
+            foreach (var hwnd in FindAllWindowsByClass(NativeMethods.SecondaryTaskbarClassName))
             {
                 var info = BuildTaskbarInfo(hwnd);
                 if (info != null) result.Add(info);
@@ -132,6 +139,7 @@ namespace FluentTaskbarKit.Taskbar
             return result;
         }
 
+        // every top level window of the class
         private static List<IntPtr> FindAllWindowsByClass(string className)
         {
             var result = new List<IntPtr>();
@@ -174,12 +182,12 @@ namespace FluentTaskbarKit.Taskbar
             );
         }
 
+        // the edge ABM_GETTASKBARPOS answers
         private static ScreenEdge ToScreenEdge(uint abeEdge) => abeEdge switch
         {
-            0 => ScreenEdge.Left,
-            1 => ScreenEdge.Top,
-            2 => ScreenEdge.Right,
-            3 => ScreenEdge.Bottom,
+            NativeMethods.ABE_LEFT => ScreenEdge.Left,
+            NativeMethods.ABE_TOP => ScreenEdge.Top,
+            NativeMethods.ABE_RIGHT => ScreenEdge.Right,
             _ => ScreenEdge.Bottom
         };
     }

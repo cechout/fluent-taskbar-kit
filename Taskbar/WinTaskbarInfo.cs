@@ -4,14 +4,6 @@ using Windows.Graphics;
 
 namespace FluentTaskbarKit.Taskbar
 {
-    public enum ScreenEdge
-    {
-        Left,
-        Top,
-        Right,
-        Bottom
-    }
-
     // one discovered taskbar
     public record WinTaskbarInfo(
         IntPtr Hwnd, // Shell_TrayWnd or Shell_SecondaryTrayWnd
@@ -26,8 +18,13 @@ namespace FluentTaskbarKit.Taskbar
         // without reading the setting
         private const double CompactThicknessLimitDip = 40;
 
+        // true on the left and the right edge
         public bool IsVertical => Edge is ScreenEdge.Left or ScreenEdge.Right;
 
-        public bool IsCompact => Dpi > 0 && (IsVertical ? Rect.Width : Rect.Height) * 96.0 / Dpi < CompactThicknessLimitDip;
+        // px per DIP on its monitor; 1 while the DPI is unknown
+        public double Scale => Dpi > 0 ? Dpi / 96.0 : 1.0;
+
+        // true for the small taskbar
+        public bool IsCompact => Dpi > 0 && (IsVertical ? Rect.Width : Rect.Height) / Scale < CompactThicknessLimitDip;
     }
 }

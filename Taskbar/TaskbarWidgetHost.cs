@@ -14,8 +14,8 @@ namespace FluentTaskbarKit.Taskbar
     {
         // === fields ===
 
-        private readonly DispatcherQueue _dispatcher;
-        private bool _isRecreating;
+        private readonly DispatcherQueue _dispatcher; // of the ui thread the host was created on
+        private bool _isRecreating; // true while Recreate runs, so it does not run inside itself
 
         // drag offsets from the taskbar start, one per screen edge, so the widget is where it was left
         // when the taskbar comes back; shared by every widget window, on every monitor
@@ -23,7 +23,7 @@ namespace FluentTaskbarKit.Taskbar
         private bool _areOffsetsLoaded;
 
         // the lead, hidden after a close and shown again by the next Show
-        internal TaskbarWidgetWindow? Retained;
+        internal TaskbarWidgetWindow? RetainedLead;
 
         // the windows on the other chosen taskbars, and the removed ones kept hidden for reuse
         internal readonly List<TaskbarWidgetWindow> Followers = new();
@@ -47,6 +47,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === public api ===
 
+        // what the app puts into the widget
         public ITaskbarWidgetContent Content { get; }
 
         // the window on the first chosen taskbar while the widget is open, null while it is closed
@@ -60,7 +61,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // every window that still exists, the hidden ones included
         public IEnumerable<TaskbarWidgetWindow> Windows =>
-            Followers.Prepend(Lead).Concat(SpareFollowers).Append(Retained).OfType<TaskbarWidgetWindow>();
+            Followers.Prepend(Lead).Concat(SpareFollowers).Append(RetainedLead).OfType<TaskbarWidgetWindow>();
 
         // shows the widget, reusing the hidden lead if there is one; configure runs on a reused window first, so the
         // app brings its content up to date (a new window takes the content CreateContent gives it)
@@ -72,10 +73,10 @@ namespace FluentTaskbarKit.Taskbar
                 return;
             }
 
-            if (Retained != null)
+            if (RetainedLead != null)
             {
-                var window = Retained;
-                Retained = null;
+                var window = RetainedLead;
+                RetainedLead = null;
                 Lead = window;
                 window.ShowRetained(configure);
                 return;
@@ -92,7 +93,7 @@ namespace FluentTaskbarKit.Taskbar
         public void Recreate(bool restoreFlyout)
         {
             if (_isRecreating) return;
-            if (Lead == null && Retained == null) return;
+            if (Lead == null && RetainedLead == null) return;
             _isRecreating = true;
 
             try
@@ -112,10 +113,10 @@ namespace FluentTaskbarKit.Taskbar
                 }
 
                 // a hidden widget is dropped, not rebuilt; the next Show builds a fresh one
-                if (Retained != null)
+                if (RetainedLead != null)
                 {
-                    var old = Retained;
-                    Retained = null;
+                    var old = RetainedLead;
+                    RetainedLead = null;
                     old.SafeDestroy(releaseContent: true);
                 }
 
@@ -144,17 +145,17 @@ namespace FluentTaskbarKit.Taskbar
         }
 
         // ITaskbarWidgetContent.IsBeforeTray changed
-        public void OnBeforeTrayChanged()
+        public void ApplyBeforeTray()
         {
             foreach (var window in Windows.ToList())
             {
-                window.OnBeforeTrayChanged();
+                window.ApplyBeforeTray();
             }
         }
 
         // ITaskbarWidgetContent.MonitorKeys changed: a new first taskbar rebuilds the lead there, otherwise only the
         // followers change
-        public void OnMonitorsChanged() => Lead?.OnMonitorsChanged();
+        public void ApplyMonitors() => Lead?.ApplyMonitors();
 
         // whether the point lies on any widget window; a flyout leaves such a click to the widget toggle
         public bool ContainsScreenPoint(int x, int y) => ShownWindows.Any(w => w.ContainsScreenPoint(x, y));
@@ -202,6 +203,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === internal ===
 
+        // raises StateChanged, for the widget windows
         internal void RaiseStateChanged() => StateChanged?.Invoke();
 
         // the drag offsets of the app, read once
