@@ -11,13 +11,17 @@ namespace FluentTaskbarKit.Taskbar
     // https://learn.microsoft.com/en-us/windows/win32/shell/taskbar#taskbar-creation-notification
     public class WinShellStateWatcher
     {
-        // === fields ===
+        // === constants ===
 
         // the wait after TaskbarCreated, so explorer.exe can finish its new taskbar windows
         private const int StabilizationDelayMs = 1500;
 
         private const string MessageWindowClassName = "FluentTaskbarKitShellStateWatcher";
 
+
+        // === fields ===
+
+        // the message-only window, its window procedure (kept, so it is not collected), and the id of TaskbarCreated
         private IntPtr _messageWindowHwnd;
         private NativeMethods.WndProc? _wndProcDelegate;
         private uint _taskbarCreatedMessageId;
@@ -60,6 +64,7 @@ namespace FluentTaskbarKit.Taskbar
                 NativeMethods.HWND_MESSAGE, IntPtr.Zero, wndClass.hInstance, IntPtr.Zero);
         }
 
+        // destroys the message-only window
         public void StopWatching()
         {
             if (_messageWindowHwnd == IntPtr.Zero) return;
@@ -100,6 +105,8 @@ namespace FluentTaskbarKit.Taskbar
 
         // === private helpers ===
 
+        // TaskbarCreated:
+        // raises ExplorerRestarted after the stabilization delay
         private IntPtr HandleWindowMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
         {
             if (msg == _taskbarCreatedMessageId)
@@ -117,6 +124,7 @@ namespace FluentTaskbarKit.Taskbar
             ExplorerRestarted?.Invoke();
         }
 
+        // true for the window of a taskbar the taskbar service knows
         private static bool IsTaskbarWindow(IntPtr hwnd)
         {
             foreach (var taskbar in WinTaskbarService.Instance.CurrentTaskbars)

@@ -4,6 +4,7 @@ using Windows.Graphics;
 
 namespace FluentTaskbarKit.Taskbar
 {
+    // the screen edge a taskbar sits on
     public enum ScreenEdge
     {
         Left,
@@ -26,8 +27,10 @@ namespace FluentTaskbarKit.Taskbar
         // without reading the setting
         private const double CompactThicknessLimitDip = 40;
 
+        // true on the left and the right edge
         public bool IsVertical => Edge is ScreenEdge.Left or ScreenEdge.Right;
 
+        // true for the small taskbar
         public bool IsCompact => Dpi > 0 && (IsVertical ? Rect.Width : Rect.Height) * 96.0 / Dpi < CompactThicknessLimitDip;
     }
 }

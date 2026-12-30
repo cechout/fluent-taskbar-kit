@@ -13,10 +13,14 @@ namespace FluentTaskbarKit.Taskbar
     // finds every taskbar (Shell_TrayWnd, one Shell_SecondaryTrayWnd per extra monitor) and polls their geometry
     public class WinTaskbarService
     {
-        // === fields ===
+        // === constants ===
 
         private const int PollIntervalMs = 1000;
 
+
+        // === fields ===
+
+        // the taskbars of the last poll, under the lock; the polling loop and what cancels it
         private readonly object _lock = new();
         private List<WinTaskbarInfo> _taskbars = new();
         private CancellationTokenSource? _cts;
@@ -42,6 +46,7 @@ namespace FluentTaskbarKit.Taskbar
             get { lock (_lock) return _taskbars; }
         }
 
+        // starts the polling loop on a worker
         public void StartMonitoring()
         {
             if (_cts != null) return;
@@ -50,6 +55,7 @@ namespace FluentTaskbarKit.Taskbar
             _loopTask = Task.Run(() => LoopAsync(_cts.Token));
         }
 
+        // cancels the polling loop and waits up to 2 s for it to end
         public void StopMonitoring()
         {
             if (_cts == null) return;
@@ -113,6 +119,7 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+        // every taskbar now: the primary one first, then the secondary ones
         private static List<WinTaskbarInfo> FindAllTaskbars()
         {
             var result = new List<WinTaskbarInfo>();
@@ -132,6 +139,7 @@ namespace FluentTaskbarKit.Taskbar
             return result;
         }
 
+        // every top level window of the class
         private static List<IntPtr> FindAllWindowsByClass(string className)
         {
             var result = new List<IntPtr>();
@@ -174,6 +182,7 @@ namespace FluentTaskbarKit.Taskbar
             );
         }
 
+        // the edge ABM_GETTASKBARPOS answers (ABE_LEFT 0, ABE_TOP 1, ABE_RIGHT 2, ABE_BOTTOM 3)
         private static ScreenEdge ToScreenEdge(uint abeEdge) => abeEdge switch
         {
             0 => ScreenEdge.Left,

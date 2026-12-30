@@ -16,7 +16,7 @@ namespace FluentTaskbarKit.Taskbar
     // - UIPI blocks messages from the unelevated explorer.exe to our elevated child; TrafficMonitor ships it fine
     internal static class WinTaskbarEmbedder
     {
-        // === public methods ===
+        // === public api ===
 
         // hwnd as a child of taskbarHwnd at screenRect; errorCode carries the Win32 error on false
         internal static bool Embed(IntPtr hwnd, IntPtr taskbarHwnd, RectInt32 screenRect, out int errorCode)

@@ -14,10 +14,14 @@ namespace FluentTaskbarKit.Taskbar
     // - the task buttons only exist in UIA, read on a worker, one scan at a time; a call returns the last result
     public sealed class WinTaskbarTrayTracker
     {
-        // === fields ===
+        // === constants ===
 
         private const string TrayClassName = "TrayNotifyWnd"; // only on Shell_TrayWnd
 
+
+        // === fields ===
+
+        // the last scan and the taskbar it was for; every field under the lock
         private readonly object _lock = new();
         private IntPtr _taskbarHwnd;
         private RectInt32? _taskButtons;
@@ -71,6 +75,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === private helpers ===
 
+        // the rect of the TrayNotifyWnd child; null on a taskbar without one
         private static RectInt32? ReadTray(IntPtr taskbarHwnd)
         {
             var tray = NativeMethods.FindWindowExW(taskbarHwnd, IntPtr.Zero, TrayClassName, null);
@@ -80,6 +85,7 @@ namespace FluentTaskbarKit.Taskbar
             return new RectInt32(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
         }
 
+        // reads the task buttons (and the tray, withTray) through UIA, on a worker;
         // a part a scan misses keeps its last value for the same taskbar; explorer.exe may be restarting
         private void Scan(IntPtr taskbarHwnd, bool withTray, int generation)
         {

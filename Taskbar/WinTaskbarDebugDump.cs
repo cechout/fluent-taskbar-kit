@@ -54,6 +54,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === private helpers ===
 
+        // one UIA element: class, id, rect, and its insets from the taskbar rect
         private static void DumpUiaElement(string label, WinTaskbarUiaElement? element, RectInt32 taskbarRect)
         {
             if (element == null)
@@ -74,6 +75,7 @@ namespace FluentTaskbarKit.Taskbar
                 $"    Inset vs GetWindowRect: Left={leftInset} Top={topInset} Right={rightInset} Bottom={bottomInset}");
         }
 
+        // the raw UIA tree of a taskbar, for when none of the known elements was found
         private static void DumpTaskbarTree(IntPtr taskbarHwnd)
         {
             System.Diagnostics.Debug.WriteLine("  --- raw UIA tree (ClassName / AutomationId / Name), up to 5 levels ---");
@@ -96,6 +98,7 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+        // one element and its children, at most 40 per element, down to maxDepth
         private static void DumpElementRecursive(IUIAutomation2 automation, IUIAutomationElement element, int depth, int maxDepth)
         {
             string indent = new string(' ', 2 + depth * 2);

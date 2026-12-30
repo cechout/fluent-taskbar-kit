@@ -12,7 +12,7 @@ namespace FluentTaskbarKit.Taskbar
     // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey
     public class WinHotkeyService
     {
-        // === fields ===
+        // === constants ===
 
         // RegisterHotKey modifier flags
         public const uint ModAlt = 0x1;
@@ -24,6 +24,10 @@ namespace FluentTaskbarKit.Taskbar
         private const int HotkeyId = 1;
         private const int ProbeHotkeyId = 2; // IsAvailable
 
+
+        // === fields ===
+
+        // the message-only window and its window procedure (kept, so it is not collected)
         private IntPtr _messageWindowHwnd;
         private NativeMethods.WndProc? _wndProcDelegate;
 
@@ -41,6 +45,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === public api ===
 
+        // true while the shortcut is registered
         public bool IsRegistered { get; private set; }
 
         // registers the shortcut in place of the one before; false when another app holds it or Windows reserves it
@@ -54,6 +59,7 @@ namespace FluentTaskbarKit.Taskbar
             return IsRegistered;
         }
 
+        // releases the shortcut
         public void Unregister()
         {
             if (!IsRegistered) return;
@@ -107,6 +113,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === private helpers ===
 
+        // creates the message-only window that receives WM_HOTKEY, once
         private void EnsureMessageWindow()
         {
             if (_messageWindowHwnd != IntPtr.Zero) return;
@@ -129,6 +136,8 @@ namespace FluentTaskbarKit.Taskbar
                 NativeMethods.HWND_MESSAGE, IntPtr.Zero, wndClass.hInstance, IntPtr.Zero);
         }
 
+        // WM_HOTKEY with the id of the shortcut:
+        // raises Pressed
         private IntPtr HandleWindowMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
         {
             if (msg == NativeMethods.WM_HOTKEY && wParam == HotkeyId)

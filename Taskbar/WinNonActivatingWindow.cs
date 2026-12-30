@@ -11,13 +11,13 @@ namespace FluentTaskbarKit.Taskbar
     // https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mouseactivate
     internal static class WinNonActivatingWindow
     {
-        // === win32 constants ===
+        // === constants ===
 
         private const uint WM_MOUSEACTIVATE = 0x0021; // a mouse button in an inactive window
         private const int MA_NOACTIVATE = 3; // no activation, the mouse message stays
 
 
-        // === public methods ===
+        // === public api ===
 
         // makes hwnd clickable without activation; the caller keeps the returned monitor in a field for the life of
         // the window

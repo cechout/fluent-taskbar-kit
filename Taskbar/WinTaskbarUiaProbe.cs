@@ -13,7 +13,7 @@ namespace FluentTaskbarKit.Taskbar
     // optional enrichment; any query can return null and placement must still work
     public class WinTaskbarUiaProbe
     {
-        // === fields ===
+        // === constants ===
 
         // the longest a round trip to a hung explorer.exe blocks the caller; also the native
         // ConnectionTimeout and TransactionTimeout
@@ -38,6 +38,10 @@ namespace FluentTaskbarKit.Taskbar
         // keeps at least the clock and notification button (SystemTray.OmniButton)
         private const string SystemTrayIconAutomationId = "SystemTrayIcon";
 
+
+        // === fields ===
+
+        // the last snapshot per taskbar with its time, and the automation object; both under the lock
         private readonly object _lock = new();
         private readonly Dictionary<IntPtr, (WinTaskbarUiaSnapshot? Snapshot, DateTime QueriedAt)> _cache = new();
 
@@ -199,6 +203,7 @@ namespace FluentTaskbarKit.Taskbar
             return root.FindFirst(TreeScope.TreeScope_Descendants, condition);
         }
 
+        // the rect, class name and automation id of an element as they are now; null for no element
         private static WinTaskbarUiaElement? ToUiaElement(IUIAutomationElement? element)
         {
             if (element == null) return null;

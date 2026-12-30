@@ -5,7 +5,16 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Taskbar Widget">
 
-    <!--  background has to stay transparent; an opaque root paints over the backdrop  -->
+    <!--
+        taskbar widget:
+        one button around the content of the app; its template stacks the fills and the strokes of its states under
+        the content
+        - hover fill, pressed fill, active hover fill, active pressed fill
+        - hover stroke, pressed stroke, active hover stroke, active pressed stroke
+        - content
+
+        the background has to stay transparent; an opaque root paints over the backdrop
+    -->
     <Grid x:Name="RootGrid" Background="Transparent">
         <Grid.Resources>
             <ResourceDictionary>

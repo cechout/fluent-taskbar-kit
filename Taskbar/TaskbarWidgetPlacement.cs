@@ -7,7 +7,9 @@ namespace FluentTaskbarKit.Taskbar
     // the screen rect of the widget from the taskbar geometry
     public static class TaskbarWidgetPlacement
     {
-        // physical pixels at the taskbar DPI
+        // === public api ===
+
+        // the screen rect of the widget, in physical pixels at the taskbar DPI;
         // offset and length run along the taskbar, the margins across it:
         // - inner: the side facing the desktop
         // - outer: the side facing the screen edge

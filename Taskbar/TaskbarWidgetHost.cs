@@ -14,8 +14,8 @@ namespace FluentTaskbarKit.Taskbar
     {
         // === fields ===
 
-        private readonly DispatcherQueue _dispatcher;
-        private bool _isRecreating;
+        private readonly DispatcherQueue _dispatcher; // of the ui thread the host was created on
+        private bool _isRecreating; // true while Recreate runs, so it does not run inside itself
 
         // drag offsets from the taskbar start, one per screen edge, so the widget is where it was left
         // when the taskbar comes back; shared by every widget window, on every monitor
@@ -47,6 +47,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === public api ===
 
+        // what the app puts into the widget
         public ITaskbarWidgetContent Content { get; }
 
         // the window on the first chosen taskbar while the widget is open, null while it is closed
@@ -202,6 +203,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === internal ===
 
+        // raises StateChanged, for the widget windows
         internal void RaiseStateChanged() => StateChanged?.Invoke();
 
         // the drag offsets of the app, read once

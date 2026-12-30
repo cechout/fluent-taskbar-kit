@@ -18,15 +18,17 @@ namespace FluentTaskbarKit.Taskbar
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         private static extern bool SendNotifyMessage(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam);
 
+        // the broadcast that tells Explorer a taskbar setting changed, and the setting that shows the Widgets button
         private static readonly IntPtr HWND_BROADCAST = new IntPtr(0xffff);
         private const uint WM_SETTINGCHANGE = 0x001A;
         private const string AdvancedRegistryKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
         private const string TaskbarDaValueName = "TaskbarDa";
 
 
-        // === public methods ===
+        // === public api ===
 
-        // wakes the widgets host by briefly toggling TaskbarDa and notifying Explorer
+        // wakes the widgets host by briefly toggling TaskbarDa and notifying Explorer;
+        // false when neither the toggle nor the protocol launch worked
         internal static async Task<bool> WakeWidgetsSubsystemAsync()
         {
             try
