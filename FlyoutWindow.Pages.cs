@@ -17,24 +17,18 @@ namespace FluentTaskbarKit
     // the pages of the flyout: the layers of the body, the page change, the footer, the dialog and the part slide
     public sealed partial class FlyoutWindow
     {
-        // === pages ===
+        // === constants ===
 
-        // one page in the body:
-        // its page header (none on the root), its fixed top (if it has one) and its content, top aligned in a scroll
-        // viewer of its own
-        private sealed class PageLayer
-        {
-            public required FlyoutPage? Page { get; init; } // null on the root
-            public required Grid Root { get; init; } // the whole layer, what slides and fades
-            public required ContentPresenter Presenter { get; init; } // holds the content
-            public required ScrollViewer Scroller { get; init; } // around the presenter
-            public FlyoutPageHeader? Header { get; init; }
-            public FrameworkElement? Top { get; init; } // the fixed top, FlyoutPage.Top
-            public Border? TopLine { get; init; } // the line under the fixed top
+        // page change: the card height and the two pages together, ease-out cubic like the drawer of FluentSensors;
+        // the new page slides in by the offset (from the right going in, from the left going back), the page that
+        // leaves fades
+        // (first cut)
+        private const int PageTransitionMs = 250;
+        private const int PageFadeOutMs = 100;
+        private const float PageSlideOffsetDip = 40;
 
-            // what had the focus when the next page opened over this one, focused again on the way back
-            public UIElement? ReturnFocus { get; set; }
-        }
+
+        // === fields ===
 
         // the root page first, the shown page last
         private readonly List<PageLayer> _layers = new();
@@ -44,6 +38,12 @@ namespace FluentTaskbarKit
         private PageLayer? _leavingLayer;
         private bool _isLeavingRemoved;
         private CompositionScopedBatch? _pageBatch;
+
+        private readonly UIElement? _rootFooter; // the footer of the root page, see ShowFooter
+        private ContentDialog? _dialog; // the dialog that shows now
+
+
+        // === public api ===
 
         // the shown page; null on the root
         public FlyoutPage? CurrentPage => _layers[^1].Page;
@@ -88,6 +88,66 @@ namespace FluentTaskbarKit
             var focus = to.ReturnFocus;
             to.ReturnFocus = null;
             if (focus != null) DispatcherQueue.TryEnqueue(() => focus.Focus(FocusState.Programmatic));
+        }
+
+        // a ContentDialog centered on the card, its smoke over the whole card: shown over the window it would center on
+        // the window, which is taller than the card, and only the card shows; a hide of the flyout closes it
+        public async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+        {
+            _dialog?.Hide();
+            _dialog = dialog;
+            DialogHost.Children.Add(dialog);
+
+            try
+            {
+                return await dialog.ShowAsync(ContentDialogPlacement.InPlace);
+            }
+            finally
+            {
+                DialogHost.Children.Remove(dialog);
+                if (_dialog == dialog) _dialog = null;
+            }
+        }
+
+        // a part of the shown page takes the place of another, a tab of the page: it slides in from the side of the
+        // change as a page does, and the card moves to the new height; collapse the part it replaces first
+        public void SlideIn(UIElement element, bool forward)
+        {
+            if (!IsOpen || !_isPlaced || !_isCardWindow)
+            {
+                UpdateCardHeight(animate: false);
+                return;
+            }
+
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var easing = EaseOutCubic(visual.Compositor);
+            float direction = forward ? 1f : -1f;
+
+            AnimateOpacity(visual, 0f, 1f, PageTransitionMs, easing);
+            AnimateTranslation(visual, new Vector3(direction * PageSlideOffsetDip, 0, 0), Vector3.Zero, PageTransitionMs, easing);
+
+            UpdateCardHeight(animate: true);
+        }
+
+
+        // === layers ===
+
+        // one page in the body:
+        // its page header (none on the root), its fixed top (if it has one) and its content, top aligned in a scroll
+        // viewer of its own
+        private sealed class PageLayer
+        {
+            public required FlyoutPage? Page { get; init; } // null on the root
+            public required Grid Root { get; init; } // the whole layer, what slides and fades
+            public required ContentPresenter Presenter { get; init; } // holds the content
+            public required ScrollViewer Scroller { get; init; } // around the presenter
+            public FlyoutPageHeader? Header { get; init; }
+            public FrameworkElement? Top { get; init; } // the fixed top, FlyoutPage.Top
+            public Border? TopLine { get; init; } // the line under the fixed top
+
+            // what had the focus when the next page opened over this one, focused again on the way back
+            public UIElement? ReturnFocus { get; set; }
         }
 
         // builds the layer of a page: the content in a scroll viewer, over it the page header and the fixed top
@@ -175,6 +235,9 @@ namespace FluentTaskbarKit
         // true for the root page of a card whose height the app sets
         private bool IsRequestedHeight(PageLayer layer) => CardHeightRequest != null && layer == _layers[0];
 
+
+        // === page change ===
+
         // the new page slides in and the page that leaves fades, while the card moves to the height of the new one;
         // without a shown card, or on the window level construction, the change is immediate
         private void ChangePage(PageLayer from, PageLayer to, bool forward)
@@ -195,14 +258,20 @@ namespace FluentTaskbarKit
             _isLeavingRemoved = removeFrom;
 
             var compositor = ElementCompositionPreview.GetElementVisual(PageHost).Compositor;
-            var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3f, 1f), new Vector2(2f / 3f, 1f));
+            var easing = EaseOutCubic(compositor);
             float direction = forward ? 1f : -1f;
 
             var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
             _pageBatch = batch;
 
-            PlayPageAnimation(from, null, 0f, null, new Vector3(-direction * PageSlideOffsetDip, 0, 0), PageFadeOutMs, compositor, easing);
-            PlayPageAnimation(to, 0f, 1f, new Vector3(direction * PageSlideOffsetDip, 0, 0), Vector3.Zero, PageTransitionMs, compositor, easing);
+            // the fade over its own time, the slide over the whole page change; the page that leaves starts where it is
+            var leaving = ElementCompositionPreview.GetElementVisual(from.Root);
+            AnimateOpacity(leaving, null, 0f, PageFadeOutMs, easing);
+            AnimateTranslation(leaving, null, new Vector3(-direction * PageSlideOffsetDip, 0, 0), PageTransitionMs, easing);
+
+            var entering = ElementCompositionPreview.GetElementVisual(to.Root);
+            AnimateOpacity(entering, 0f, 1f, PageTransitionMs, easing);
+            AnimateTranslation(entering, new Vector3(direction * PageSlideOffsetDip, 0, 0), Vector3.Zero, PageTransitionMs, easing);
 
             batch.End();
             batch.Completed += (s, e) => DispatcherQueue.TryEnqueue(() =>
@@ -212,28 +281,6 @@ namespace FluentTaskbarKit
             });
 
             UpdateCardHeight(animate: true);
-        }
-
-        // opacity over the given time, the slide over the whole page change; from null starts at the current value
-        private static void PlayPageAnimation(
-            PageLayer layer, float? fromOpacity, float toOpacity, Vector3? fromOffset, Vector3 toOffset, int fadeMs,
-            Compositor compositor, CompositionEasingFunction easing)
-        {
-            var visual = ElementCompositionPreview.GetElementVisual(layer.Root);
-
-            var fade = compositor.CreateScalarKeyFrameAnimation();
-            if (fromOpacity is float opacity) fade.InsertKeyFrame(0f, opacity);
-            else fade.InsertExpressionKeyFrame(0f, "this.StartingValue");
-            fade.InsertKeyFrame(1f, toOpacity, easing);
-            fade.Duration = TimeSpan.FromMilliseconds(fadeMs);
-            visual.StartAnimation("Opacity", fade);
-
-            var slide = compositor.CreateVector3KeyFrameAnimation();
-            if (fromOffset is Vector3 offset) slide.InsertKeyFrame(0f, offset);
-            else slide.InsertExpressionKeyFrame(0f, "this.StartingValue");
-            slide.InsertKeyFrame(1f, toOffset, easing);
-            slide.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
-            visual.StartAnimation("Translation", slide);
         }
 
         // ends a page change in flight at its end state: the page that left gone, the new one in place, the card at
@@ -311,6 +358,9 @@ namespace FluentTaskbarKit
             ShowFooter(_rootFooter, animate: false);
         }
 
+
+        // === footer ===
+
         // the footer of the shown page, else the one of the flyout; fades in with the page that brings it
         private void ShowFooter(UIElement? footer, bool animate)
         {
@@ -325,68 +375,14 @@ namespace FluentTaskbarKit
             visual.Opacity = 1f;
             if (!animate || !_isCardWindow) return;
 
-            var compositor = visual.Compositor;
-            var fade = compositor.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(0f, 0f);
-            fade.InsertKeyFrame(1f, 1f, compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3f, 1f), new Vector2(2f / 3f, 1f)));
-            fade.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
-            visual.StartAnimation("Opacity", fade);
+            AnimateOpacity(visual, 0f, 1f, PageTransitionMs, EaseOutCubic(visual.Compositor));
         }
 
-        // a ContentDialog centered on the card, its smoke over the whole card: shown over the window it would center on
-        // the window, which is taller than the card, and only the card shows; a hide of the flyout closes it
-        public async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
-        {
-            _dialog?.Hide();
-            _dialog = dialog;
-            DialogHost.Children.Add(dialog);
 
-            try
-            {
-                return await dialog.ShowAsync(ContentDialogPlacement.InPlace);
-            }
-            finally
-            {
-                DialogHost.Children.Remove(dialog);
-                if (_dialog == dialog) _dialog = null;
-            }
-        }
+        // === events ===
 
-        // the dialog that shows now
-        private ContentDialog? _dialog;
-
-        // a part of the shown page takes the place of another, a tab of the page: it slides in from the side of the
-        // change as a page does, and the card moves to the new height; collapse the part it replaces first
-        public void SlideIn(UIElement element, bool forward)
-        {
-            if (!IsOpen || !_isPlaced || !_isCardWindow)
-            {
-                UpdateCardHeight(animate: false);
-                return;
-            }
-
-            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
-            var visual = ElementCompositionPreview.GetElementVisual(element);
-            var compositor = visual.Compositor;
-            var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3f, 1f), new Vector2(2f / 3f, 1f));
-            float direction = forward ? 1f : -1f;
-
-            var fade = compositor.CreateScalarKeyFrameAnimation();
-            fade.InsertKeyFrame(0f, 0f);
-            fade.InsertKeyFrame(1f, 1f, easing);
-            fade.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
-            visual.StartAnimation("Opacity", fade);
-
-            var slide = compositor.CreateVector3KeyFrameAnimation();
-            slide.InsertKeyFrame(0f, new Vector3(direction * PageSlideOffsetDip, 0, 0));
-            slide.InsertKeyFrame(1f, Vector3.Zero, easing);
-            slide.Duration = TimeSpan.FromMilliseconds(PageTransitionMs);
-            visual.StartAnimation("Translation", slide);
-
-            UpdateCardHeight(animate: true);
-        }
-
-        // the pages slide inside the body, never over the card edges
+        // the body changed its size:
+        // the pages slide inside it, never over the card edges
         private void PageHost_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             PageHost.Clip = new RectangleGeometry { Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };

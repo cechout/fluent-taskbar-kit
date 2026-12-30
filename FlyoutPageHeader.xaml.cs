@@ -22,7 +22,6 @@ namespace FluentTaskbarKit
         }
 
 
-
         // === public api ===
 
         // raised by a click on the back-button
@@ -39,7 +38,6 @@ namespace FluentTaskbarKit
             "<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Height='1' Margin='0,0,0,-1' " +
             "VerticalAlignment='Bottom' Background='{ThemeResource DividerStrokeColorDefaultBrush}' IsHitTestVisible='False' " +
             "Visibility='Collapsed' />");
-
 
 
         // === user interaction ===

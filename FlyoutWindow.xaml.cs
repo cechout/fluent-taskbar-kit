@@ -43,33 +43,6 @@ namespace FluentTaskbarKit
     {
         // === constants ===
 
-        // --- animation ---
-        // the card slides inside the still window as a composition translation, like the native flyouts, and the
-        // window edge on the taskbar side clips it
-
-        // open: ease-out cubic
-        public const int SlideDistanceDip = 300;
-        public const int EnterAnimationDurationMs = 240;
-
-        // close: the Windows Quick Settings curve, measured; accelerating over 515 dip in 167 ms, hidden at its end
-        public const int ExitAnimationDurationMs = 167;
-        public const int ExitSlideDistanceDip = 515;
-        private static readonly Vector2 ExitEasingControlPoint1 = new(0.751f, 0f);
-        private static readonly Vector2 ExitEasingControlPoint2 = new(0.950f, 0.612f);
-
-        // fade opacity; the content only, material, stroke and shadow do not fade
-        public const float EnterFadeStartOpacity = 0.0f;
-        public const float EnterFadeEndOpacity = 1.0f;
-        public const float ExitFadeEndOpacity = 0.9f;
-
-        // page change: the card height and the two pages together, ease-out cubic like the drawer of FluentSensors;
-        // the new page slides in by the offset (from the right going in, from the left going back), the page that
-        // leaves fades
-        // (first cut)
-        public const int PageTransitionMs = 250;
-        public const int PageFadeOutMs = 100;
-        public const float PageSlideOffsetDip = 40;
-
         // --- placement ---
         // in dip
         public const int FlyoutMarginDip = 12; // to the taskbar and to the screen edges
@@ -93,7 +66,6 @@ namespace FluentTaskbarKit
         private UISettings? _uiSettings;
 
         private readonly double _widthDip; // the card width
-        private readonly UIElement? _rootFooter; // the footer of the root page, see ShowFooter
         private ElementTheme _theme = ElementTheme.Default; // see Theme
 
         // the content builds on the first activation only, so the first open measures it off screen first
@@ -118,14 +90,6 @@ namespace FluentTaskbarKit
 
         // the step of a height change the app drives (see AnimateHeight); null while the card interpolates on its own
         private Action<double>? _heightFrame;
-
-        // slide toward the taskbar edge, a unit vector in screen axes; set per placement
-        private Vector3 _slideDirection = new(0, 1, 0);
-
-        // the close in flight; its batch completes after the animations and hides the window, a newer slide replaces
-        // it and its completion is ignored
-        private CompositionScopedBatch? _exitBatch;
-        private bool _isSlideTurningAround; // an open during the close: the card starts where it is
 
         // every flyout of the app, for the shared dismiss; (flyouts are never closed, see AppWindow_Closing)
         private static readonly List<FlyoutWindow> _flyouts = new();

@@ -7,9 +7,44 @@ using Microsoft.UI.Xaml.Hosting;
 
 namespace FluentTaskbarKit
 {
-    // the card slide and the content fade of an open and a close
+    // the motion of the flyout: the card slide and the content fade of an open and a close, and the animation helpers
+    // the page change shares
     public sealed partial class FlyoutWindow
     {
+        // === constants ===
+
+        // the card slides inside the still window as a composition translation, like the native flyouts, and the
+        // window edge on the taskbar side clips it
+
+        // open: ease-out cubic
+        public const int SlideDistanceDip = 300;
+        private const int EnterAnimationDurationMs = 240;
+        private static readonly Vector2 EaseOutCubicControlPoint1 = new(1f / 3f, 1f);
+        private static readonly Vector2 EaseOutCubicControlPoint2 = new(2f / 3f, 1f);
+
+        // close: the Windows Quick Settings curve, measured; accelerating over 515 dip in 167 ms, hidden at its end
+        private const int ExitAnimationDurationMs = 167;
+        private const int ExitSlideDistanceDip = 515;
+        private static readonly Vector2 ExitEasingControlPoint1 = new(0.751f, 0f);
+        private static readonly Vector2 ExitEasingControlPoint2 = new(0.950f, 0.612f);
+
+        // fade opacity; the content only, material, stroke and shadow do not fade
+        private const float EnterFadeStartOpacity = 0.0f;
+        private const float EnterFadeEndOpacity = 1.0f;
+        private const float ExitFadeEndOpacity = 0.9f;
+
+
+        // === fields ===
+
+        // slide toward the taskbar edge, a unit vector in screen axes; set per placement
+        private Vector3 _slideDirection = new(0, 1, 0);
+
+        // the close in flight; its batch completes after the animations and hides the window, a newer slide replaces
+        // it and its completion is ignored
+        private CompositionScopedBatch? _exitBatch;
+        private bool _isSlideTurningAround; // an open during the close: the card starts where it is
+
+
         // === card slide and content fade ===
 
         // the card at its start, translated toward the taskbar and the content faded out; a reopen during the close
@@ -37,8 +72,7 @@ namespace FluentTaskbarKit
         {
             CancelSlideOut();
 
-            var compositor = ElementCompositionPreview.GetElementVisual(FlyoutWindowRoot).Compositor;
-            var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3f, 1f), new Vector2(2f / 3f, 1f));
+            var easing = EaseOutCubic(ElementCompositionPreview.GetElementVisual(FlyoutWindowRoot).Compositor);
 
             PlayContentFade(_isSlideTurningAround ? null : EnterFadeStartOpacity, EnterFadeEndOpacity, EnterAnimationDurationMs, easing);
 
@@ -87,20 +121,7 @@ namespace FluentTaskbarKit
         // opacity of the content only; from null starts at the current value, so a close can interrupt an open
         private void PlayContentFade(float? fromOpacity, float toOpacity, int durationMs, CompositionEasingFunction easing)
         {
-            var visual = ElementCompositionPreview.GetElementVisual(RootGrid);
-
-            var opacityAnim = visual.Compositor.CreateScalarKeyFrameAnimation();
-            if (fromOpacity is float from)
-            {
-                opacityAnim.InsertKeyFrame(0.0f, from);
-            }
-            else
-            {
-                opacityAnim.InsertExpressionKeyFrame(0.0f, "this.StartingValue");
-            }
-            opacityAnim.InsertKeyFrame(1.0f, toOpacity, easing);
-            opacityAnim.Duration = TimeSpan.FromMilliseconds(durationMs);
-            visual.StartAnimation("Opacity", opacityAnim);
+            AnimateOpacity(ElementCompositionPreview.GetElementVisual(RootGrid), fromOpacity, toOpacity, durationMs, easing);
         }
 
         // the translation of the whole window content (shadow, material, card), in dip; from null as above
@@ -108,20 +129,48 @@ namespace FluentTaskbarKit
         // never set, a static value there wins against the animation and leaves the card at its start
         private void PlayCardSlide(Vector3? from, Vector3 to, int durationMs, CompositionEasingFunction easing)
         {
-            var visual = ElementCompositionPreview.GetElementVisual(FlyoutWindowRoot);
+            AnimateTranslation(ElementCompositionPreview.GetElementVisual(FlyoutWindowRoot), from, to, durationMs, easing);
+        }
 
-            var slideAnim = visual.Compositor.CreateVector3KeyFrameAnimation();
-            if (from is Vector3 start)
+
+        // === animation helpers ===
+
+        // the curve of the open slide, of a page change and of everything that comes in with one
+        private static CompositionEasingFunction EaseOutCubic(Compositor compositor) =>
+            compositor.CreateCubicBezierEasingFunction(EaseOutCubicControlPoint1, EaseOutCubicControlPoint2);
+
+        // the opacity of a visual to the target; from null starts at the current value
+        private static void AnimateOpacity(Visual visual, float? from, float to, int durationMs, CompositionEasingFunction easing)
+        {
+            var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
+            if (from is float start)
             {
-                slideAnim.InsertKeyFrame(0.0f, start);
+                animation.InsertKeyFrame(0f, start);
             }
             else
             {
-                slideAnim.InsertExpressionKeyFrame(0.0f, "this.StartingValue");
+                animation.InsertExpressionKeyFrame(0f, "this.StartingValue");
             }
-            slideAnim.InsertKeyFrame(1.0f, to, easing);
-            slideAnim.Duration = TimeSpan.FromMilliseconds(durationMs);
-            visual.StartAnimation("Translation", slideAnim);
+            animation.InsertKeyFrame(1f, to, easing);
+            animation.Duration = TimeSpan.FromMilliseconds(durationMs);
+            visual.StartAnimation("Opacity", animation);
+        }
+
+        // the translation of a visual to the target, in dip; from null starts at the current value
+        private static void AnimateTranslation(Visual visual, Vector3? from, Vector3 to, int durationMs, CompositionEasingFunction easing)
+        {
+            var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
+            if (from is Vector3 start)
+            {
+                animation.InsertKeyFrame(0f, start);
+            }
+            else
+            {
+                animation.InsertExpressionKeyFrame(0f, "this.StartingValue");
+            }
+            animation.InsertKeyFrame(1f, to, easing);
+            animation.Duration = TimeSpan.FromMilliseconds(durationMs);
+            visual.StartAnimation("Translation", animation);
         }
     }
 }
