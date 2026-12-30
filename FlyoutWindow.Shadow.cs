@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
@@ -13,6 +14,49 @@ namespace FluentTaskbarKit
     // the shadow of the card: the DWM shadow policy and the drawn shadow in the window margin
     public sealed partial class FlyoutWindow
     {
+        // === constants ===
+
+        // the Windows shell shadow (Quick Settings), fitted over every margin pixel of a 1022 px card at 175 percent:
+        // - three layers composed as 1 - (1 - a1)(1 - a2)(1 - a3), each a box around the card with Gaussian blurred
+        //   edges
+        // - same geometry in both themes, light about half as strong
+        // - only with Windows transparency on, the shell draws none without it
+        //
+        // the third layer fades the sides out toward the top, over a stretch that grows with the card height, so its
+        // top edge scales
+        private const double ShadowFitScale = 1.75;
+        private const double ShadowFitCardHeightPx = 1022;
+        private static readonly ShadowLayer[] CardShadowLayers =
+        [
+            // tight
+            new(SigmaXPx: 5.91, SpreadXPx: -5.76, TopPx: 8.80, TopSigmaPx: 5.91, BottomPx: -2.72, BottomSigmaPx: 5.91,
+                TopScalesWithHeight: false, DarkOpacity: 0.685, LightOpacity: 0.277),
+            // wide, further down
+            new(SigmaXPx: 13.08, SpreadXPx: -9.60, TopPx: 30.32, TopSigmaPx: 13.08, BottomPx: 11.12, BottomSigmaPx: 13.08,
+                TopScalesWithHeight: false, DarkOpacity: 0.314, LightOpacity: 0.151),
+            // side ramp
+            new(SigmaXPx: 10.35, SpreadXPx: 1.25, TopPx: 185.16, TopSigmaPx: 78.09, BottomPx: 8.40, BottomSigmaPx: 14.94,
+                TopScalesWithHeight: true, DarkOpacity: 0.150, LightOpacity: 0.080),
+        ];
+
+        // one layer, in px at ShadowFitScale: the card rect grown sideways by SpreadXPx, its top edge moved down by
+        // TopPx and its bottom edge by BottomPx, each edge blurred with its own sigma
+        private readonly record struct ShadowLayer(
+            double SigmaXPx, double SpreadXPx, double TopPx, double TopSigmaPx, double BottomPx, double BottomSigmaPx,
+            bool TopScalesWithHeight, double DarkOpacity, double LightOpacity);
+
+
+        // === fields ===
+
+        // geometry from SetCardHeight, in physical px; the card rect is window local
+        private SizeInt32 _shadowWindowSizePx;
+        private RectInt32 _shadowCardRectPx;
+        private double _shadowScale;
+
+        // what the current bitmap was rendered for, so an unchanged open does not render again
+        private (SizeInt32 Window, RectInt32 Card, double Scale, bool IsLight) _shadowRenderedFor;
+
+
         // === shadow policy ===
 
         // reads the Windows transparency state and follows its changes
@@ -45,32 +89,23 @@ namespace FluentTaskbarKit
         {
             if (_hwnd == IntPtr.Zero) return;
 
-            // the card window takes the flat branch in both states; the card draws corners and border itself
-            if (IsTransparencyEnabled && !UsesCardWindow)
+            // rounded: Windows transparency on, DWM rounds the corners and clips the acrylic
+            // flat: transparency off or the card window, in both states; no DWM rounding, the XAML border draws the
+            // 8px corners and the card its border
+            bool isRounded = IsTransparencyEnabled && !UsesCardWindow;
+
+            int cornerPreference = isRounded ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
+            DwmSetWindowAttribute(_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPreference, sizeof(int));
+
+            var margins = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = isRounded ? 1 : 0, cyBottomHeight = 0 };
+            DwmExtendFrameIntoClientArea(_hwnd, ref margins);
+
+            // no DWM shadow in either state
+            int policy = DWMNCRP_DISABLED;
+            DwmSetWindowAttribute(_hwnd, DWMWA_NCRENDERING_POLICY, ref policy, sizeof(int));
+
+            if (!isRounded)
             {
-                // transparency on; DWM rounds the corners and clips the acrylic (the native shadow comes with it)
-                int cornerPreference = DWMWCP_ROUND;
-                DwmSetWindowAttribute(_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPreference, sizeof(int));
-
-                var margins = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 1, cyBottomHeight = 0 };
-                DwmExtendFrameIntoClientArea(_hwnd, ref margins);
-
-                int policy = DWMNCRP_DISABLED;
-                DwmSetWindowAttribute(_hwnd, DWMWA_NCRENDERING_POLICY, ref policy, sizeof(int));
-            }
-            else
-            {
-                // transparency off or the card window; no DWM rounding and no shadow, the XAML border draws the 8px
-                // corners
-                int cornerPreference = DWMWCP_DONOTROUND;
-                DwmSetWindowAttribute(_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPreference, sizeof(int));
-
-                var margins = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
-                DwmExtendFrameIntoClientArea(_hwnd, ref margins);
-
-                int policy = DWMNCRP_DISABLED;
-                DwmSetWindowAttribute(_hwnd, DWMWA_NCRENDERING_POLICY, ref policy, sizeof(int));
-
                 int borderColor = DWMWA_COLOR_NONE;
                 DwmSetWindowAttribute(_hwnd, DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
             }
@@ -80,43 +115,6 @@ namespace FluentTaskbarKit
 
 
         // === card shadow ===
-
-        // the Windows shell shadow (Quick Settings), fitted over every margin pixel of a 1022 px card at 175 percent:
-        // - three layers composed as 1 - (1 - a1)(1 - a2)(1 - a3), each a box around the card with Gaussian blurred
-        //   edges
-        // - same geometry in both themes, light about half as strong
-        // - only with Windows transparency on, the shell draws none without it
-        //
-        // the third layer fades the sides out toward the top, over a stretch that grows with the card height, so its
-        // top edge scales
-        private const double ShadowFitScale = 1.75;
-        private const double ShadowFitCardHeightPx = 1022;
-        private static readonly ShadowLayer[] CardShadowLayers =
-        [
-            // tight
-            new(SigmaXPx: 5.91, SpreadXPx: -5.76, TopPx: 8.80, TopSigmaPx: 5.91, BottomPx: -2.72, BottomSigmaPx: 5.91,
-                TopScalesWithHeight: false, DarkOpacity: 0.685, LightOpacity: 0.277),
-            // wide, further down
-            new(SigmaXPx: 13.08, SpreadXPx: -9.60, TopPx: 30.32, TopSigmaPx: 13.08, BottomPx: 11.12, BottomSigmaPx: 13.08,
-                TopScalesWithHeight: false, DarkOpacity: 0.314, LightOpacity: 0.151),
-            // side ramp
-            new(SigmaXPx: 10.35, SpreadXPx: 1.25, TopPx: 185.16, TopSigmaPx: 78.09, BottomPx: 8.40, BottomSigmaPx: 14.94,
-                TopScalesWithHeight: true, DarkOpacity: 0.150, LightOpacity: 0.080),
-        ];
-
-        // one layer, in px at ShadowFitScale: the card rect grown sideways by SpreadXPx, its top edge moved down by
-        // TopPx and its bottom edge by BottomPx, each edge blurred with its own sigma
-        private readonly record struct ShadowLayer(
-            double SigmaXPx, double SpreadXPx, double TopPx, double TopSigmaPx, double BottomPx, double BottomSigmaPx,
-            bool TopScalesWithHeight, double DarkOpacity, double LightOpacity);
-
-        // geometry from SetCardHeight, in physical px; the card rect is window local
-        private SizeInt32 _shadowWindowSizePx;
-        private RectInt32 _shadowCardRectPx;
-        private double _shadowScale;
-
-        // what the current bitmap was rendered for, so an unchanged open does not render again
-        private (SizeInt32 Window, RectInt32 Card, double Scale, bool IsLight) _shadowRenderedFor;
 
         // draws the shadow bitmap for the window size, the card rect, the scale and the theme now;
         // hidden on the window level construction and with Windows transparency off
@@ -143,7 +141,7 @@ namespace FluentTaskbarKit
             double heightScale = card.Height / (ShadowFitCardHeightPx * fitToWindow);
 
             // the rows the window region shows, the card and its margins; the rest of the strip stays clear
-            int firstRow = Math.Max(0, card.Y - _cardShadowTopPx);
+            int firstRow = Math.Max(0, card.Y - _cardShadowMarginPx);
             int lastRow = Math.Min(height, card.Y + card.Height + _cardShadowBottomPx);
 
             foreach (var layer in CardShadowLayers)
@@ -202,6 +200,29 @@ namespace FluentTaskbarKit
             FlyoutShadowImage.Source = bitmap;
             _shadowRenderedFor = renderFor;
         }
+
+        // during a height change the last shadow bitmap follows the card edges, a render per frame is too slow; a
+        // nine grid keeps the shadow above and below the card with its corners unscaled and stretches only the sides
+        // between (grid and image in bitmap pixels, scaled down by its transform; a grid in pixels on an image in dip
+        // is too large by the scale, and the stretched shadow fades)
+        private void StretchCardShadow()
+        {
+            var rendered = _shadowRenderedFor.Card;
+            if (FlyoutShadowImage.Source == null || rendered.Height <= 0) return;
+
+            double scale = _shadowScale;
+            int capPx = (int)Math.Ceiling(CardCornerRadiusDip * scale) + 2;
+            FlyoutShadowImage.NineGrid = new Thickness(
+                0, rendered.Y + capPx, 0, _shadowWindowSizePx.Height - (rendered.Y + rendered.Height) + capPx);
+
+            int topDeltaPx = _shadowCardRectPx.Y - rendered.Y;
+            int bottomDeltaPx = (_shadowCardRectPx.Y + _shadowCardRectPx.Height) - (rendered.Y + rendered.Height);
+            Canvas.SetTop(FlyoutShadowImage, topDeltaPx / scale);
+            FlyoutShadowImage.Height = _shadowWindowSizePx.Height - topDeltaPx + bottomDeltaPx;
+        }
+
+
+        // === shadow math ===
 
         // a box from start to end, each edge blurred with its own Gaussian, sampled at the pixel centers
         private static double[] BlurredEdgeProfile(int length, double start, double startSigma, double end, double endSigma)

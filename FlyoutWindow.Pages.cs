@@ -368,7 +368,10 @@ namespace FluentTaskbarKit
 
             FooterPresenter.Content = footer;
             FooterBorder.Visibility = footer != null ? Visibility.Visible : Visibility.Collapsed;
-            BodySurface.CornerRadius = footer != null ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(7);
+
+            // the body inside the card stroke; its lower corners are square over a footer
+            double radius = CardCornerRadiusDip - CardBorderDip;
+            BodySurface.CornerRadius = footer != null ? new CornerRadius(radius, radius, 0, 0) : new CornerRadius(radius);
 
             var visual = ElementCompositionPreview.GetElementVisual(FooterPresenter);
             visual.StopAnimation("Opacity");

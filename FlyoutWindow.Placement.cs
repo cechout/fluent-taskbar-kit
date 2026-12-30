@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Numerics;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -12,14 +13,59 @@ namespace FluentTaskbarKit
     // where the window and the card go: the placement at the anchor, the card height and its change
     public sealed partial class FlyoutWindow
     {
+        // === constants ===
+
+        // in dip
+        private const int FlyoutMarginDip = 12; // to the taskbar and to the screen edges
+        public const int BesideGapDip = 12; // between a flyout opened beside another one and that one (first cut)
+
+        // the window is the card plus a transparent margin the shadow falls into, on every side; larger below the
+        // card when no taskbar is there to cut the shadow, so it fades out in full
+        private const int CardShadowMarginDip = 12;
+        private const int CardShadowFalloffMarginDip = 32;
+
+        // where the window lies while it builds and measures its content before the first placement, off every screen;
+        // in px
+        private static readonly RectInt32 OffScreenRect = new(-32000, -32000, 400, 400);
+
+
+        // === fields ===
+
+        private bool _isPlaced; // set once ApplyPlacement has placed the window
+
+        // the placement the window was sized for and the card height inside it, in px
+        private Placement _placement;
+        private int _cardHeightPx;
+
+        // the window margins around the card, in px: above and beside it, and below it; (they bound the window region)
+        private int _cardShadowMarginPx;
+        private int _cardShadowBottomPx;
+
+        // the card height change in flight, in px; one step per rendered frame
+        private int _heightFromPx;
+        private int _heightToPx;
+        private bool _isHeightAnimating;
+        private readonly Stopwatch _heightClock = new();
+
+        // the step of a height change the app drives (see AnimateHeight); null while the card interpolates on its own
+        private Action<double>? _heightFrame;
+
+        // the construction the current geometry was placed for, see UsesCardWindow
+        private bool _isCardWindow;
+
+        // the window on screen, in px; set by MoveWindow
+        private RectInt32 _windowRect;
+        private bool _hasWindowRect;
+
+
         // === placement ===
 
         // the strip of screen the card can take, in px: the window is this strip grown by the shadow margins; the
         // card sits on its fixed edge at AnchorPx (strip local) and grows away from it, down or up, by at most
-        // MaxCardHeight; set per placement
+        // MaxCardHeightPx; set per placement
         private readonly record struct Placement(
             RectInt32 Strip, FlyoutEdge Edge, double Scale, IntPtr TaskbarHwnd,
-            int AnchorPx, bool GrowsDown, int MaxCardHeight, int TallestCardHeight);
+            int AnchorPx, bool GrowsDown, int MaxCardHeightPx, int TallestCardHeightPx);
 
         // the card next to its anchor, on the desktop side of the taskbar edge (the taskbar flyout of FluentSensors):
         // - along the taskbar per Alignment, FlyoutMarginDip off the taskbar, clamped to the work area
@@ -186,9 +232,9 @@ namespace FluentTaskbarKit
 
             _placement = placement;
             _isCardWindow = UsesCardWindow;
-            _cardShadowTopPx = _isCardWindow ? Px(FlyoutShadowMarginDip, scale) : 0;
+            _cardShadowMarginPx = _isCardWindow ? Px(CardShadowMarginDip, scale) : 0;
             _cardShadowBottomPx = !_isCardWindow ? 0 : Px(
-                placement.Edge == FlyoutEdge.Bottom ? FlyoutShadowMarginDip : FlyoutShadowFalloffMarginDip, scale);
+                placement.Edge == FlyoutEdge.Bottom ? CardShadowMarginDip : CardShadowFalloffMarginDip, scale);
             _shadowScale = scale;
             _isPlaced = true;
 
@@ -196,18 +242,48 @@ namespace FluentTaskbarKit
 
             if (_isCardWindow)
             {
-                int sidePx = _cardShadowTopPx;
                 MoveWindow(new RectInt32(
-                    strip.X - sidePx,
-                    strip.Y - _cardShadowTopPx,
-                    strip.Width + (2 * sidePx),
-                    strip.Height + _cardShadowTopPx + _cardShadowBottomPx));
+                    strip.X - _cardShadowMarginPx,
+                    strip.Y - _cardShadowMarginPx,
+                    strip.Width + (2 * _cardShadowMarginPx),
+                    strip.Height + _cardShadowMarginPx + _cardShadowBottomPx));
             }
 
             UpdateShadowPolicy();
             if (_isHeightAnimating) StopCardHeightAnimation();
             UpdateCardHeight(animate: false);
         }
+
+        // moves the window only when its rect changes, a reopen at the same place leaves it alone
+        private void MoveWindow(RectInt32 rect)
+        {
+            if (_hasWindowRect && rect == _windowRect) return;
+
+            _windowRect = rect;
+            _hasWindowRect = true;
+            _shadowWindowSizePx = new SizeInt32(rect.Width, rect.Height);
+            _appWindow.MoveAndResize(rect);
+        }
+
+        // clips the window to the card and its shadow margin, so the rest of the strip lets clicks through to the
+        // desktop; null lifts it while the card changes its height
+        private void SetCardWindowRegion(RectInt32? card)
+        {
+            if (card is not RectInt32 rect)
+            {
+                SetWindowRgn(_hwnd, IntPtr.Zero, true);
+                return;
+            }
+
+            int top = Math.Max(0, rect.Y - _cardShadowMarginPx);
+            int bottom = Math.Min(_windowRect.Height, rect.Y + rect.Height + _cardShadowBottomPx);
+
+            // the window owns the region from here on
+            SetWindowRgn(_hwnd, CreateRectRgn(0, top, _windowRect.Width, bottom), true);
+        }
+
+
+        // === card height ===
 
         // the card at the given height inside the still window, on its fixed edge; the window level construction
         // moves the window instead
@@ -230,7 +306,7 @@ namespace FluentTaskbarKit
             }
 
             // the same pixels as XAML margin, so the card lands on exactly this rect
-            var card = new RectInt32(_cardShadowTopPx, _cardShadowTopPx + cardY, strip.Width, heightPx);
+            var card = new RectInt32(_cardShadowMarginPx, _cardShadowMarginPx + cardY, strip.Width, heightPx);
             var cardMargin = new Thickness(
                 card.X / scale,
                 card.Y / scale,
@@ -265,7 +341,7 @@ namespace FluentTaskbarKit
 
             if (IsRequestedHeight(layer))
             {
-                heightPx = Math.Min(CurrentCardHeightPx(_placement.Scale) ?? 0, _placement.MaxCardHeight);
+                heightPx = Math.Min(CurrentCardHeightPx(_placement.Scale) ?? 0, _placement.MaxCardHeightPx);
             }
             else
             {
@@ -277,7 +353,7 @@ namespace FluentTaskbarKit
                 double naturalDip = MeasureLayerHeightDip(layer);
                 double footerDip = MeasureFooterHeightDip() + MeasureShelfHeightDip();
                 heightPx = (int)Math.Ceiling((naturalDip + footerDip) * scale) + (2 * strokePx);
-                heightPx = Math.Min(heightPx, _placement.MaxCardHeight);
+                heightPx = Math.Min(heightPx, _placement.MaxCardHeightPx);
 
                 double bodyDip = ((heightPx - (2 * strokePx)) / scale) - footerDip;
                 layer.Root.Height = Math.Max(0, bodyDip);
@@ -306,73 +382,26 @@ namespace FluentTaskbarKit
         // the height a page asks for at the card width: page header, fixed top and content
         private double MeasureLayerHeightDip(PageLayer layer)
         {
-            var available = new Size(_widthDip - (2 * CardBorderDip), double.PositiveInfinity);
-            double height = 0;
-
-            if (layer.Header != null)
-            {
-                layer.Header.Measure(available);
-                height += layer.Header.DesiredSize.Height;
-            }
-
-            if (layer.Top != null)
-            {
-                layer.Top.Measure(available);
-                height += layer.Top.DesiredSize.Height;
-            }
-
-            layer.Presenter.Measure(available);
-            return height + layer.Presenter.DesiredSize.Height;
+            double height = MeasureHeightDip(layer.Presenter);
+            if (layer.Header != null) height += MeasureHeightDip(layer.Header);
+            if (layer.Top != null) height += MeasureHeightDip(layer.Top);
+            return height;
         }
 
         // the height of the shelf at the card width; 0 without one
-        private double MeasureShelfHeightDip()
-        {
-            if (ShelfPresenter.Visibility != Visibility.Visible) return 0;
-
-            ShelfPresenter.Measure(new Size(_widthDip - (2 * CardBorderDip), double.PositiveInfinity));
-            return ShelfPresenter.DesiredSize.Height;
-        }
+        private double MeasureShelfHeightDip() =>
+            ShelfPresenter.Visibility == Visibility.Visible ? MeasureHeightDip(ShelfPresenter) : 0;
 
         // the height of the footer at the card width, its line included; 0 without one
-        private double MeasureFooterHeightDip()
+        private double MeasureFooterHeightDip() =>
+            FooterBorder.Visibility == Visibility.Visible ? MeasureHeightDip(FooterBorder) : 0;
+
+        // the height an element asks for inside the card stroke
+        private double MeasureHeightDip(UIElement element)
         {
-            if (FooterBorder.Visibility != Visibility.Visible) return 0;
-
-            FooterBorder.Measure(new Size(_widthDip - (2 * CardBorderDip), double.PositiveInfinity));
-            return FooterBorder.DesiredSize.Height;
+            element.Measure(new Size(_widthDip - (2 * CardBorderDip), double.PositiveInfinity));
+            return element.DesiredSize.Height;
         }
-
-        // moves the window only when its rect changes, a reopen at the same place leaves it alone
-        private void MoveWindow(RectInt32 rect)
-        {
-            if (_hasWindowRect && rect == _windowRect) return;
-
-            _windowRect = rect;
-            _hasWindowRect = true;
-            _shadowWindowSizePx = new SizeInt32(rect.Width, rect.Height);
-            _appWindow.MoveAndResize(rect);
-        }
-
-        // clips the window to the card and its shadow margin, so the rest of the strip lets clicks through to the
-        // desktop; null lifts it while the card changes its height
-        private void SetCardWindowRegion(RectInt32? card)
-        {
-            if (card is not RectInt32 rect)
-            {
-                SetWindowRgn(_hwnd, IntPtr.Zero, true);
-                return;
-            }
-
-            int top = Math.Max(0, rect.Y - _cardShadowTopPx);
-            int bottom = Math.Min(_windowRect.Height, rect.Y + rect.Height + _cardShadowBottomPx);
-
-            // the window owns the region from here on
-            SetWindowRgn(_hwnd, CreateRectRgn(0, top, _windowRect.Width, bottom), true);
-        }
-
-
-        // === card height ===
 
         // the card from its height now to the new one, ease-out cubic like the drawer of FluentSensors; the window
         // region is lifted meanwhile and the shadow stretched, see SetCardHeight
@@ -405,7 +434,7 @@ namespace FluentTaskbarKit
             if (step != null)
             {
                 step(eased);
-                SetCardHeight(Math.Min(CurrentCardHeightPx(_placement.Scale) ?? _cardHeightPx, _placement.MaxCardHeight));
+                SetCardHeight(Math.Min(CurrentCardHeightPx(_placement.Scale) ?? _cardHeightPx, _placement.MaxCardHeightPx));
                 return;
             }
 
@@ -420,26 +449,6 @@ namespace FluentTaskbarKit
             _isHeightAnimating = false;
             _heightFrame = null;
             Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnCardHeightFrame;
-        }
-
-        // during a height change the last shadow bitmap follows the card edges, a render per frame is too slow; a
-        // nine grid keeps the shadow above and below the card with its corners unscaled and stretches only the sides
-        // between (grid and image in bitmap pixels, scaled down by its transform; a grid in pixels on an image in dip
-        // is too large by the scale, and the stretched shadow fades)
-        private void StretchCardShadow()
-        {
-            var rendered = _shadowRenderedFor.Card;
-            if (FlyoutShadowImage.Source == null || rendered.Height <= 0) return;
-
-            double scale = _shadowScale;
-            int capPx = (int)Math.Ceiling(CardCornerRadiusDip * scale) + 2;
-            FlyoutShadowImage.NineGrid = new Thickness(
-                0, rendered.Y + capPx, 0, _shadowWindowSizePx.Height - (rendered.Y + rendered.Height) + capPx);
-
-            int topDeltaPx = _shadowCardRectPx.Y - rendered.Y;
-            int bottomDeltaPx = (_shadowCardRectPx.Y + _shadowCardRectPx.Height) - (rendered.Y + rendered.Height);
-            Canvas.SetTop(FlyoutShadowImage, topDeltaPx / scale);
-            FlyoutShadowImage.Height = _shadowWindowSizePx.Height - topDeltaPx + bottomDeltaPx;
         }
 
 

@@ -43,15 +43,9 @@ namespace FluentTaskbarKit
     {
         // === constants ===
 
-        // --- placement ---
-        // in dip
-        public const int FlyoutMarginDip = 12; // to the taskbar and to the screen edges
-        public const int BesideGapDip = 12; // between a flyout opened beside another one and that one (first cut)
-
-        // the window is the card plus a transparent margin the shadow falls into, on every side; larger below the
-        // card when no taskbar is there to cut the shadow, so it fades out in full
-        public const int FlyoutShadowMarginDip = 12;
-        public const int FlyoutShadowFalloffMarginDip = 32;
+        // card corner radius and stroke, in dip; (CornerRadius and BorderThickness of FlyoutRootBorder)
+        private const float CardCornerRadiusDip = 8f;
+        private const float CardBorderDip = 1f;
 
         // a deactivation hides the flyouts once the focus has settled this long on something else
         private const int DismissSettleMs = 80;
@@ -71,61 +65,15 @@ namespace FluentTaskbarKit
         // the content builds on the first activation only, so the first open measures it off screen first
         private bool _isContentLoaded;
         private bool _isOpenPending;
+        private bool _isPreloading; // shown off screen by Preload until the content has loaded
 
-        private bool _isPlaced; // set once ApplyPlacement has placed the window
+        private Func<double, int>? _cardHeightRequest; // see CardHeightRequest
+
         private bool _isHiding; // true while the card slides out
-
-        // the placement the window was sized for, the card height inside it and the window margins around the card,
-        // in px; (the margins bound the window region)
-        private Placement _placement;
-        private int _cardHeightPx;
-        private int _cardShadowTopPx;
-        private int _cardShadowBottomPx;
-
-        // the card height change in flight, in px; one step per rendered frame
-        private int _heightFromPx;
-        private int _heightToPx;
-        private bool _isHeightAnimating;
-        private readonly Stopwatch _heightClock = new();
-
-        // the step of a height change the app drives (see AnimateHeight); null while the card interpolates on its own
-        private Action<double>? _heightFrame;
 
         // every flyout of the app, for the shared dismiss; (flyouts are never closed, see AppWindow_Closing)
         private static readonly List<FlyoutWindow> _flyouts = new();
         private static DispatcherQueueTimer? _dismissTimer;
-
-        // system backdrop; one of the two at a time, both null while Windows transparency is off or on Solid
-        private DesktopAcrylicController? _acrylicController;
-        private MicaController? _micaController;
-        private SystemBackdropConfiguration? _configurationSource;
-
-        // the material and the tint values, see Material
-        private FlyoutMaterial _material = FlyoutMaterial.SystemAcrylic;
-        private Windows.UI.Color _tintColor = Windows.UI.Color.FromArgb(255, 0x19, 0x19, 0x19);
-        private float _tintOpacity = 0.4f;
-        private float _luminosityOpacity = 0.2f;
-
-        // the backdrop link the card material rides on, one per window (the flyouts are never closed); closing it off
-        // the UI thread kills the process, so a retired one is closed here and parked in _retiredBackdropLinks, out
-        // of reach of the finalizer
-        private WinBackdropLink? _backdropLink;
-        private static readonly List<WinBackdropLink> _retiredBackdropLinks = new();
-
-        // card corner radius and stroke in dip; (CornerRadius and BorderThickness of FlyoutRootBorder)
-        private const float CardCornerRadiusDip = 8f;
-        private const float CardBorderDip = 1f;
-
-        // edge treatment of the link material and of the placement visual (its rounded clip)
-        private const CompositionBorderMode BackdropLinkBorderMode = CompositionBorderMode.Hard;
-        private const CompositionBorderMode BackdropPlacementBorderMode = CompositionBorderMode.Soft;
-
-        // the construction the current geometry was placed for, see UsesCardWindow
-        private bool _isCardWindow;
-
-        // the window on screen, in px; set by MoveWindow
-        private RectInt32 _windowRect;
-        private bool _hasWindowRect;
 
 
         // === public api ===
@@ -164,7 +112,6 @@ namespace FluentTaskbarKit
                 ApplyRootFill(_layers[0]);
             }
         }
-        private Func<double, int>? _cardHeightRequest;
 
         // the shortest and the tallest card in px at the given scale the request asks for until the next placement
         // (a drawer closed and open); beside a vertical taskbar the shortest card is the one lined up with the anchor,
@@ -185,8 +132,6 @@ namespace FluentTaskbarKit
         // right of it where the left has no room, and out from under it; it shows without taking the focus, so the
         // other one stays the active flyout until this one is clicked
         public FlyoutWindow? Beside { get; set; }
-
-        private bool _isPreloading; // shown off screen by Preload until the content has loaded
 
         // a section on the body over the footer that stays put while the pages slide and the card changes height, as
         // the footer does, on every page (a status row); it brings its own line, if it wants one
@@ -210,7 +155,7 @@ namespace FluentTaskbarKit
         public bool FollowsTransparency { get; set; } = true;
 
         // the height cap of the card in px and the scale, of the last placement
-        public int MaxCardHeightPx => _placement.MaxCardHeight;
+        public int MaxCardHeightPx => _placement.MaxCardHeightPx;
         public double Scale => _placement.Scale;
 
         // the material behind the card; the tint values color Custom Acrylic and Solid
@@ -378,7 +323,7 @@ namespace FluentTaskbarKit
             if (_isContentLoaded || IsOpen || _isOpenPending || _isPreloading) return;
 
             _isPreloading = true;
-            _appWindow.MoveAndResize(new RectInt32(-32000, -32000, 400, 400));
+            _appWindow.MoveAndResize(OffScreenRect);
             _appWindow.Show(false);
         }
 
@@ -391,7 +336,7 @@ namespace FluentTaskbarKit
             {
                 // off screen until RootGrid_Loaded can measure the body; a card of the requested height opens at once
                 _isOpenPending = true;
-                _appWindow.MoveAndResize(new RectInt32(-32000, -32000, 400, 400));
+                _appWindow.MoveAndResize(OffScreenRect);
                 if (Beside != null)
                 {
                     _appWindow.Show(false);
@@ -577,7 +522,7 @@ namespace FluentTaskbarKit
         // WM_SYSCOMMAND with SC_MOVE: swallowed, so the window cannot be moved
         private void OnWindowMessageReceived(object? sender, WindowMessageEventArgs e)
         {
-            if (e.Message.MessageId == 0x0083) // WM_NCCALCSIZE
+            if (e.Message.MessageId == WM_NCCALCSIZE)
             {
                 if (e.Message.WParam != 0)
                 {
@@ -586,9 +531,9 @@ namespace FluentTaskbarKit
                     e.Handled = true;
                 }
             }
-            else if (e.Message.MessageId == 0x0112) // WM_SYSCOMMAND
+            else if (e.Message.MessageId == WM_SYSCOMMAND)
             {
-                if ((e.Message.WParam.ToUInt32() & 0xFFF0) == 0xF010) // SC_MOVE
+                if ((e.Message.WParam.ToUInt32() & SC_MASK) == SC_MOVE)
                 {
                     e.Result = IntPtr.Zero;
                     e.Handled = true;

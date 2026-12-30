@@ -91,6 +91,12 @@ namespace FluentTaskbarKit
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, uint dwAttribute, ref int pvAttribute, uint cbAttribute);
 
+        // window messages; (the low four bits of a WM_SYSCOMMAND wParam are used by the system, SC_MASK drops them)
+        private const uint WM_NCCALCSIZE = 0x0083;
+        private const uint WM_SYSCOMMAND = 0x0112;
+        private const uint SC_MASK = 0xFFF0;
+        private const uint SC_MOVE = 0xF010;
+
         // class and window styles
         private const int GCL_STYLE = -26;
         private const int CS_DROPSHADOW = 0x00020000;

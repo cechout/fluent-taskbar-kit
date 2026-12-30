@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Numerics;
 using Microsoft.UI.Composition;
@@ -18,6 +19,59 @@ namespace FluentTaskbarKit
     // the material of the card: theme, system backdrop, backdrop link and grain
     public sealed partial class FlyoutWindow
     {
+        // === constants ===
+
+        // --- system acrylic preset (FlyoutMaterial.SystemAcrylic with Windows transparency on) ---
+        // over a flat backdrop the controller resolves to lerp(backdrop, tint, luminosity); the native shell flyouts
+        // measure as 4 percent backdrop transmission in dark and 9.4 in light (their bottom bar, the bare material)
+        //
+        // TintOpacity:
+        // - the tint blend carries hue and saturation only, so a gray tint leaves every gray value alone and only takes
+        //   the color out of what shows through
+        // - set so a flat colored backdrop comes through as saturated as in the native flyouts; a small spot still
+        //   shows brighter there, since their blur is wider and the radius is no controller parameter
+        // - the source names its BlendEffectMode swapped, the tint layer reads as Luminosity there:
+        //   https://github.com/microsoft/microsoft-ui-xaml/blob/6aed8d97fdecfe9b19d70c36bd1dacd9c6add7c1/dev/Materials/Acrylic/AcrylicBrush.cpp
+        //
+        // tints are the Fluent acrylic base tones, AcrylicBackgroundFillColorBaseBrush, not pre-compensated (the
+        // render shift applies once to the finished composite):
+        // https://github.com/microsoft/microsoft-ui-xaml/blob/6aed8d97fdecfe9b19d70c36bd1dacd9c6add7c1/dev/Materials/Acrylic/AcrylicBrush_19h1_themeresources.xaml
+        private static readonly Windows.UI.Color AcrylicDarkTintColor = Windows.UI.Color.FromArgb(255, 0x20, 0x20, 0x20);
+        private const float AcrylicDarkLuminosity = 0.96f;
+        private const float AcrylicDarkTintOpacity = 0.5f;
+
+        private static readonly Windows.UI.Color AcrylicLightTintColor = Windows.UI.Color.FromArgb(255, 0xF3, 0xF3, 0xF3);
+        private const float AcrylicLightLuminosity = 0.902f;
+        private const float AcrylicLightTintOpacity = 0f;
+
+        // edge treatment of the link material and of the placement visual (its rounded clip)
+        private const CompositionBorderMode BackdropLinkBorderMode = CompositionBorderMode.Hard;
+        private const CompositionBorderMode BackdropPlacementBorderMode = CompositionBorderMode.Soft;
+
+
+        // === fields ===
+
+        // system backdrop; one of the two at a time, both null while Windows transparency is off or on Solid
+        private DesktopAcrylicController? _acrylicController;
+        private MicaController? _micaController;
+        private SystemBackdropConfiguration? _configurationSource;
+
+        // the material and the tint values, see Material
+        private FlyoutMaterial _material = FlyoutMaterial.SystemAcrylic;
+        private Windows.UI.Color _tintColor = Windows.UI.Color.FromArgb(255, 0x19, 0x19, 0x19);
+        private float _tintOpacity = 0.4f;
+        private float _luminosityOpacity = 0.2f;
+
+        // the backdrop link the card material rides on, one per window (the flyouts are never closed); closing it off
+        // the UI thread kills the process, so a retired one is closed here and parked in _retiredBackdropLinks, out
+        // of reach of the finalizer
+        private WinBackdropLink? _backdropLink;
+        private static readonly List<WinBackdropLink> _retiredBackdropLinks = new();
+
+        // the grain, created on first use; the first SetBackdrop runs from the constructor
+        private AcrylicGrain? _grain;
+
+
         // === theme and backdrop ===
 
         // an in-app theme switch is a plain repaint, never a rebuild
@@ -50,29 +104,6 @@ namespace FluentTaskbarKit
                 return false;
             }
         }
-
-        // --- system acrylic preset (FlyoutMaterial.SystemAcrylic with Windows transparency on) ---
-        // over a flat backdrop the controller resolves to lerp(backdrop, tint, luminosity); the native shell flyouts
-        // measure as 4 percent backdrop transmission in dark and 9.4 in light (their bottom bar, the bare material)
-        //
-        // TintOpacity:
-        // - the tint blend carries hue and saturation only, so a gray tint leaves every gray value alone and only takes
-        //   the color out of what shows through
-        // - set so a flat colored backdrop comes through as saturated as in the native flyouts; a small spot still
-        //   shows brighter there, since their blur is wider and the radius is no controller parameter
-        // - the source names its BlendEffectMode swapped, the tint layer reads as Luminosity there:
-        //   https://github.com/microsoft/microsoft-ui-xaml/blob/6aed8d97fdecfe9b19d70c36bd1dacd9c6add7c1/dev/Materials/Acrylic/AcrylicBrush.cpp
-        //
-        // tints are the Fluent acrylic base tones, AcrylicBackgroundFillColorBaseBrush, not pre-compensated (the
-        // render shift applies once to the finished composite):
-        // https://github.com/microsoft/microsoft-ui-xaml/blob/6aed8d97fdecfe9b19d70c36bd1dacd9c6add7c1/dev/Materials/Acrylic/AcrylicBrush_19h1_themeresources.xaml
-        private static readonly Windows.UI.Color AcrylicDarkTintColor = Windows.UI.Color.FromArgb(255, 0x20, 0x20, 0x20);
-        private const float AcrylicDarkLuminosity = 0.96f;
-        private const float AcrylicDarkTintOpacity = 0.5f;
-
-        private static readonly Windows.UI.Color AcrylicLightTintColor = Windows.UI.Color.FromArgb(255, 0xF3, 0xF3, 0xF3);
-        private const float AcrylicLightLuminosity = 0.902f;
-        private const float AcrylicLightTintOpacity = 0f;
 
         // system acrylic: the preset of the theme, its fallback (what shows with Windows transparency off) the preset
         // tint, the plain window color; custom acrylic: the tint values, the tint as the fallback
@@ -334,8 +365,7 @@ namespace FluentTaskbarKit
 
         // === acrylic grain ===
 
-        // created on first use; the first SetBackdrop runs from the constructor
-        private AcrylicGrain? _grain;
+        // the grain of the card
         private AcrylicGrain Grain => _grain ??= new AcrylicGrain(FlyoutNoiseHost, FlyoutNoiseOverlay, FlyoutRootBorder);
 
         // the grain is sized for the tallest card at once, so a height change does not grow a new bitmap on every
@@ -350,7 +380,7 @@ namespace FluentTaskbarKit
 
         // the height the grain is drawn for: the tallest card of the placement, at least the card now
         private double GrainHeightDip(double cardHeightDip) =>
-            _shadowScale > 0 ? Math.Max(cardHeightDip, _placement.TallestCardHeight / _shadowScale) : cardHeightDip;
+            _shadowScale > 0 ? Math.Max(cardHeightDip, _placement.TallestCardHeightPx / _shadowScale) : cardHeightDip;
 
         // the grain sits on the fixed card edge, the one a height change never moves, so it stands still while the
         // card grows; (the bitmap is larger than the card, the rounded card clips it)
