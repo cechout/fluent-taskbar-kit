@@ -38,8 +38,9 @@ namespace FluentTaskbarKit.Taskbar
         private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
 
-        // === fields ===
+        // === constants and fields ===
 
+        // --- placement ---
         // in DIP, scaled to the taskbar DPI; inner faces the desktop, outer the screen edge (above and below the
         // widget on a bottom taskbar)
         public const double InnerMarginDip = 2.5;
@@ -98,8 +99,10 @@ namespace FluentTaskbarKit.Taskbar
         // only changed a secondary taskbar
         private WinTaskbarInfo? _placedTaskbar;
 
+        // the edge of the taskbar the widget was last laid out for; bottom before the first placement
         private ScreenEdge PlacedEdge => _placedTaskbar?.Edge ?? ScreenEdge.Bottom;
 
+        // the drag offset of that edge; AnchorOffsetDip until one is saved
         private int CurrentOffsetDip
         {
             get => _host.OffsetsDip.TryGetValue(PlacedEdge, out int offsetDip) ? offsetDip : AnchorOffsetDip;
@@ -121,12 +124,13 @@ namespace FluentTaskbarKit.Taskbar
         private static readonly TimeSpan EmbedRetryDelay = TimeSpan.FromMilliseconds(500);
         private int _embedAttempt;
 
+        // --- window ---
         private AppWindow _appWindow = null!; // set in Initialize
         private IntPtr _hwnd;
         private IntPtr _taskbarHwnd; // the parent; zero while detached
         private WindowMessageMonitor? _nonActivatingMonitor; // see WinNonActivatingWindow.Apply; must stay alive in field
-        private bool _isEmbedded;
-        private bool _embedGaveUp;
+        private bool _isEmbedded; // a child of the taskbar now
+        private bool _embedGaveUp; // every embed attempt failed
         public bool IsEmbedded => _isEmbedded;
 
         // embedded and with room on its taskbar, so a flyout can line up with it; false while the task buttons leave no
@@ -141,7 +145,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // the widget this window belongs to, with the followers and the hidden windows
         private readonly TaskbarWidgetHost _host;
-        private ITaskbarWidgetContent App => _host.Content;
+        private ITaskbarWidgetContent App => _host.Content; // what the app puts into the widget
         public TaskbarWidgetHost Host => _host;
 
         // the content state this window shows (TaskbarWidgetHost.Generation); a spare of an older one is dropped
@@ -322,7 +326,7 @@ namespace FluentTaskbarKit.Taskbar
             _host.RaiseStateChanged();
         }
 
-        private bool _isClosed = false;
+        private bool _isClosed = false; // SafeDestroy ran
         private bool _isOrphaned; // the HWND died with explorer.exe; Hide and Close must not reach this window
 
         // destroys the window for real; called from TaskbarWidgetHost.Recreate, and from CloseWidget for an orphaned
@@ -648,6 +652,7 @@ namespace FluentTaskbarKit.Taskbar
             WinTaskbarEmbedder.Position(_hwnd, _taskbarHwnd, screenRect);
         }
 
+        // true for a rect with room; the rect of a widget hidden by the task buttons has no length
         private static bool HasLength(RectInt32 rect) => rect.Width > 0 && rect.Height > 0;
 
         // the window itself moves, frame by frame, so nothing is clipped at its edge; from wherever a running slide got to
@@ -690,6 +695,7 @@ namespace FluentTaskbarKit.Taskbar
             if (progress >= 1.0) StopMoveAnimation();
         }
 
+        // ends the follow slide where the window is
         private void StopMoveAnimation()
         {
             _moveTimer?.Stop();
@@ -912,6 +918,8 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+        // hides the widget without the exit:
+        // the lead is kept as TaskbarWidgetHost.Retained, the followers as spares
         private void CloseWidgetNow()
         {
             App.HideAttached();
@@ -990,7 +998,7 @@ namespace FluentTaskbarKit.Taskbar
         // === taskbar tracking ===
 
         private bool _isTrackingTaskbar;
-        private DispatcherQueueTimer? _zOrderTimer;
+        private DispatcherQueueTimer? _zOrderTimer; // the 1 s tick: z-order, task buttons and tray
 
         // follows the taskbar while embedded; an edge move, a resolution or scaling change and an explorer.exe restart
         // all arrive as a changed snapshot
@@ -1021,6 +1029,7 @@ namespace FluentTaskbarKit.Taskbar
             _zOrderTimer.Start();
         }
 
+        // ends the polling (the lead) and the tick
         private void StopTrackingTaskbar()
         {
             if (!_isTrackingTaskbar) return;
@@ -1194,6 +1203,7 @@ namespace FluentTaskbarKit.Taskbar
 
         // === user interaction and composition visual states ===
 
+        // the composition visuals of the template layers, see EnsureCompositionElements
         private Visual? _backgroundVisual;
         private Visual? _pressedVisual;
         private Visual? _pressedStrokeVisual;
@@ -1205,10 +1215,12 @@ namespace FluentTaskbarKit.Taskbar
         private Visual? _contentVisual;
         private Compositor? _compositor;
 
+        // what the button shows, see UpdateVisualState
         private bool _isFlyoutActive;
         private bool _isPointerOver;
         private bool _isPressed;
 
+        // the app says whether the flyout of the widget is open; the button shows its active look meanwhile
         public void SetFlyoutActive(bool active)
         {
             if (_isFlyoutActive == active) return;
@@ -1216,6 +1228,7 @@ namespace FluentTaskbarKit.Taskbar
             this.DispatcherQueue.TryEnqueue(UpdateVisualState);
         }
 
+        // the button slides in from the screen edge of its taskbar and fades in
         private void PlayStartupAnimation()
         {
             if (TaskbarButton == null) return;
@@ -1415,6 +1428,7 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+        // the opacity of one layer to the target over the duration; 0 ms sets it at once
         private void AnimateVisualOpacity(Visual? visual, float targetOpacity, int durationMs, int delayMs = 0)
         {
             if (visual == null || _compositor == null) return;
@@ -1435,6 +1449,7 @@ namespace FluentTaskbarKit.Taskbar
             visual.StartAnimation("Opacity", anim);
         }
 
+        // the first element of the type with the name, anywhere under parent
         private static T? FindVisualChild<T>(DependencyObject parent, string name) where T : FrameworkElement
         {
             if (parent == null) return null;
@@ -1454,6 +1469,8 @@ namespace FluentTaskbarKit.Taskbar
 
         // --- pointer: hover, press and the drag along the taskbar ---
 
+        // the pointer came over the button:
+        // it shows its hover look
         private void TaskbarButton_PointerEntered(object sender, PointerRoutedEventArgs? e)
         {
             EnsureCompositionElements();
@@ -1467,6 +1484,8 @@ namespace FluentTaskbarKit.Taskbar
             UpdateVisualState();
         }
 
+        // the pointer left the button:
+        // it goes back to rest; not during a drag, where the pointer can run ahead of the window
         private void TaskbarButton_PointerExited(object sender, PointerRoutedEventArgs? e)
         {
             if (_isDragging) return;
@@ -1481,6 +1500,8 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+        // the left button went down on the button:
+        // it shows its press look, and the place a drag would start from is kept
         private void TaskbarButton_PointerPressed(object sender, PointerRoutedEventArgs e)
         {
             var ptr = e?.GetCurrentPoint(TaskbarButton);
@@ -1506,6 +1527,8 @@ namespace FluentTaskbarKit.Taskbar
             UpdateVisualState();
         }
 
+        // the pointer moved while the button is held:
+        // past the threshold the widget follows it along the taskbar
         private void TaskbarButton_PointerMoved(object sender, PointerRoutedEventArgs e)
         {
             if (!_isPotentialDrag || !_isEmbedded || _taskbarHwnd == IntPtr.Zero) return;
@@ -1551,6 +1574,8 @@ namespace FluentTaskbarKit.Taskbar
             }
         }
 
+        // the button was let go:
+        // a drag ends, the press look goes, the hover look stays while the pointer is still over the button
         private void TaskbarButton_PointerReleased(object sender, PointerRoutedEventArgs e)
         {
             if (_isDragging && e != null)
@@ -1573,12 +1598,16 @@ namespace FluentTaskbarKit.Taskbar
             UpdateVisualState();
         }
 
+        // the pointer capture was lost:
+        // a drag ends and the button goes back to rest
         private void TaskbarButton_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
         {
             EndDrag();
             TaskbarButton_PointerExited(sender, e);
         }
 
+        // the pointer was canceled:
+        // a drag ends and the button goes back to rest
         private void TaskbarButton_PointerCanceled(object sender, PointerRoutedEventArgs e)
         {
             EndDrag();
@@ -1628,6 +1657,8 @@ namespace FluentTaskbarKit.Taskbar
             PositionOnTaskbar();
         }
 
+        // a click on the button:
+        // goes to the app, unless it is the release that ended a drag
         private void TaskbarButton_Click(object sender, RoutedEventArgs e)
         {
             if (_suppressClick)
@@ -1639,6 +1670,7 @@ namespace FluentTaskbarKit.Taskbar
             App.OnClick(this);
         }
 
+        // an error message box owned by the widget window
         private void ShowErrorMessage(string title, string message)
         {
             MessageBoxW(_hwnd, message, title, 0x00000010); // MB_OK | MB_ICONERROR
