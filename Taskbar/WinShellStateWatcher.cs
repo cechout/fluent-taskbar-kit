@@ -7,7 +7,7 @@ namespace FluentTaskbarKit.Taskbar
 {
     // the shell state watcher:
     // watches for explorer.exe restarts and fullscreen apps;
-    // StartWatching runs on the UI thread, since a thread pool thread has no message pump for TaskbarCreated
+    // Start runs on the UI thread, since a thread pool thread has no message pump for TaskbarCreated
     // https://learn.microsoft.com/en-us/windows/win32/shell/taskbar#taskbar-creation-notification
     public class WinShellStateWatcher
     {
@@ -41,7 +41,7 @@ namespace FluentTaskbarKit.Taskbar
         // === public api ===
 
         // creates a message-only window for the TaskbarCreated broadcast
-        public void StartWatching()
+        public void Start()
         {
             if (_messageWindowHwnd != IntPtr.Zero) return;
 
@@ -65,7 +65,7 @@ namespace FluentTaskbarKit.Taskbar
         }
 
         // destroys the message-only window
-        public void StopWatching()
+        public void Stop()
         {
             if (_messageWindowHwnd == IntPtr.Zero) return;
 

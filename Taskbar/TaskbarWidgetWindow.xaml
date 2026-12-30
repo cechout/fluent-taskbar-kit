@@ -43,11 +43,11 @@
                 <ControlTemplate TargetType="Button">
                     <Grid>
                         <!--
-                            normal hover fill, composition animated; a 1px transparent inset like PressedBorder keeps
+                            normal hover fill, composition animated; a 1px transparent inset like PressedFill keeps
                             the stroke layer over the taskbar, over this fill it reads far too light
                         -->
                         <Border
-                            x:Name="BackgroundBorder"
+                            x:Name="HoverFill"
                             Background="{ThemeResource TaskbarButtonHoverBackground}"
                             BorderBrush="Transparent"
                             BorderThickness="1"
@@ -55,12 +55,12 @@
                             Opacity="0" />
 
                         <!--
-                            normal pressed fill only; the border is PressedStrokeBorder, so the fill crossfades
+                            normal pressed fill only; the border is PressedStroke, so the fill crossfades
                             with the hover fill while the border snaps (a gated fill over a fading one double
                             paints and flashes for a few frames)
                         -->
                         <Border
-                            x:Name="PressedBorder"
+                            x:Name="PressedFill"
                             Background="{ThemeResource TaskbarButtonPressedBackground}"
                             BorderBrush="Transparent"
                             BorderThickness="1"
@@ -69,7 +69,7 @@
 
                         <!--  active flyout hover fill (#323232 on screen, DWM compensated), the same 1px inset  -->
                         <Border
-                            x:Name="ActiveHoverBorder"
+                            x:Name="ActiveHoverFill"
                             Background="{ThemeResource TaskbarButtonActiveHoverBackground}"
                             BorderBrush="Transparent"
                             BorderThickness="1"
@@ -78,7 +78,7 @@
 
                         <!--  active flyout pressed fill (#2a2a2a on screen, DWM compensated), the same 1px inset  -->
                         <Border
-                            x:Name="ActivePressedBorder"
+                            x:Name="ActivePressedFill"
                             Background="{ThemeResource TaskbarButtonActivePressedBackground}"
                             BorderBrush="Transparent"
                             BorderThickness="1"
@@ -87,8 +87,8 @@
 
                         <!--  normal hover stroke, composition animated  -->
                         <Border
-                            x:Name="StrokeBorder"
-                            BorderBrush="{ThemeResource TaskbarButtonBorderBrush}"
+                            x:Name="HoverStroke"
+                            BorderBrush="{ThemeResource TaskbarButtonHoverBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="4"
                             Opacity="0"
@@ -99,9 +99,9 @@
                             </Border.RenderTransform>
                         </Border>
 
-                        <!--  normal pressed stroke, gated apart from the PressedBorder fill  -->
+                        <!--  normal pressed stroke, gated apart from the PressedFill fill  -->
                         <Border
-                            x:Name="PressedStrokeBorder"
+                            x:Name="PressedStroke"
                             BorderBrush="{ThemeResource TaskbarButtonPressedBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="4"
@@ -114,7 +114,7 @@
 
                         <!--  active hover stroke  -->
                         <Border
-                            x:Name="ActiveHoverStrokeBorder"
+                            x:Name="ActiveHoverStroke"
                             BorderBrush="{ThemeResource TaskbarButtonActiveHoverBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="4"
@@ -127,7 +127,7 @@
 
                         <!--  active pressed stroke  -->
                         <Border
-                            x:Name="ActivePressedStrokeBorder"
+                            x:Name="ActivePressedStroke"
                             BorderBrush="{ThemeResource TaskbarButtonActivePressedBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="4"

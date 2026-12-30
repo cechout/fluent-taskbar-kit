@@ -134,7 +134,7 @@ namespace FluentTaskbarKit.Taskbar
         // the startup slide comes in from the screen edge the taskbar is docked to
         private static Vector3 GetStartupSlideOffset(WinTaskbarInfo taskbar)
         {
-            float distance = (float)(TaskbarStartupSlideDistanceDip * (taskbar.Dpi / 96.0));
+            float distance = (float)(TaskbarStartupSlideDistanceDip * taskbar.Scale);
 
             return taskbar.Edge switch
             {

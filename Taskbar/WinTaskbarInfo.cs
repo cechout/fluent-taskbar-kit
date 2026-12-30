@@ -21,7 +21,10 @@ namespace FluentTaskbarKit.Taskbar
         // true on the left and the right edge
         public bool IsVertical => Edge is ScreenEdge.Left or ScreenEdge.Right;
 
+        // px per DIP on its monitor; 1 while the DPI is unknown
+        public double Scale => Dpi > 0 ? Dpi / 96.0 : 1.0;
+
         // true for the small taskbar
-        public bool IsCompact => Dpi > 0 && (IsVertical ? Rect.Width : Rect.Height) * 96.0 / Dpi < CompactThicknessLimitDip;
+        public bool IsCompact => Dpi > 0 && (IsVertical ? Rect.Width : Rect.Height) / Scale < CompactThicknessLimitDip;
     }
 }

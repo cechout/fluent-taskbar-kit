@@ -219,7 +219,7 @@ namespace FluentTaskbarKit
                 ? new RectInt32(bar.X, workBottom, bar.Width, 0)
                 : new RectInt32(workRight, bar.Y, 0, bar.Height);
 
-            return new FlyoutAnchor(FindWindow(TaskbarClassName, null), bar, edge, target, ScaleAt(work));
+            return new FlyoutAnchor(FindWindow(Taskbar.NativeMethods.TaskbarClassName, null), bar, edge, target, ScaleAt(work));
         }
 
         // places the window for the anchor now; the card slides toward the taskbar edge of that placement

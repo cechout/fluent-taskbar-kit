@@ -76,6 +76,11 @@ namespace FluentTaskbarKit.Taskbar
 
         // === window lookup ===
 
+        // the window classes of the taskbar; the tray only exists on the main one
+        internal const string TaskbarClassName = "Shell_TrayWnd";
+        internal const string SecondaryTaskbarClassName = "Shell_SecondaryTrayWnd";
+        internal const string TrayClassName = "TrayNotifyWnd";
+
         // walks the top level windows of a class through hWndChildAfter, the only way past the first match
         // (every Shell_SecondaryTrayWnd)
         // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindowexw
@@ -275,6 +280,11 @@ namespace FluentTaskbarKit.Taskbar
             public IntPtr hwndTrack;
             public uint dwHoverTime;
         }
+
+        internal const uint WM_SETCURSOR = 0x0020;
+        internal const uint WM_NCDESTROY = 0x0082;
+        internal const uint WM_MOUSEMOVE = 0x0200;
+        internal const uint WM_MOUSELEAVE = 0x02A3;
 
         internal const uint TME_LEAVE = 0x00000002;
         internal const uint TME_HOVER = 0x00000001;

@@ -83,8 +83,8 @@ namespace FluentTaskbarKit.Taskbar
         // - zero length, so gone, while it would cover a task button, until the buttons leave room again
         private RectInt32 CalculateScreenRect(WinTaskbarInfo taskbar)
         {
-            double scale = taskbar.Dpi / 96.0;
-            int lengthPx = (int)(App.GetLengthDip() * scale);
+            double scale = taskbar.Scale;
+            int lengthPx = (int)(WidgetContent.GetLengthDip() * scale);
             int innerMarginPx = (int)Math.Round((taskbar.IsCompact ? CompactInnerMarginDip : InnerMarginDip) * scale);
             int outerMarginPx = (int)Math.Round((taskbar.IsCompact ? CompactOuterMarginDip : OuterMarginDip) * scale);
             int offsetPx = ClampOffsetPx(taskbar, (int)(CurrentOffsetDip * scale), lengthPx);
@@ -92,7 +92,7 @@ namespace FluentTaskbarKit.Taskbar
 
             var (tray, taskButtons) = _trayTracker.Read(taskbar.Hwnd);
 
-            if (App.IsBeforeTray && tray is RectInt32 trayRect)
+            if (WidgetContent.IsBeforeTray && tray is RectInt32 trayRect)
             {
                 int? beforeTray = TaskbarWidgetPlacement.CalculateBeforeTrayOffset(
                     taskbar,
@@ -169,7 +169,7 @@ namespace FluentTaskbarKit.Taskbar
         private static bool HasLength(RectInt32 rect) => rect.Width > 0 && rect.Height > 0;
 
         // on: no dragging, the widget moves to the tray; off: back to the saved drag offset
-        internal void OnBeforeTrayChanged()
+        internal void ApplyBeforeTray()
         {
             this.DispatcherQueue.TryEnqueue(() =>
             {
@@ -180,7 +180,7 @@ namespace FluentTaskbarKit.Taskbar
 
                 if (_isEmbedded && _taskbarHwnd != IntPtr.Zero)
                 {
-                    App.HideAttached();
+                    WidgetContent.HideAttached();
                     PositionOnTaskbar();
                 }
             });
@@ -190,7 +190,7 @@ namespace FluentTaskbarKit.Taskbar
         // wins when the widget is too long to honor both
         private static int ClampOffsetPx(WinTaskbarInfo taskbar, int offsetPx, int lengthPx)
         {
-            double scale = taskbar.Dpi / 96.0;
+            double scale = taskbar.Scale;
             int paddingPx = (int)Math.Round(TaskbarEndPaddingDip * scale);
             int barLength = taskbar.IsVertical ? taskbar.Rect.Height : taskbar.Rect.Width;
 
@@ -208,8 +208,8 @@ namespace FluentTaskbarKit.Taskbar
         {
             _placedTaskbar = taskbar;
 
-            App.ApplyEdgeLayout(this, taskbar);
-            TaskbarButton.Padding = App.GetButtonPadding(taskbar);
+            WidgetContent.ApplyEdgeLayout(this, taskbar);
+            TaskbarButton.Padding = WidgetContent.GetButtonPadding(taskbar);
         }
 
 
@@ -226,7 +226,7 @@ namespace FluentTaskbarKit.Taskbar
             if (!_isFollower)
             {
                 WinTaskbarService.Instance.TaskbarsChanged += OnTaskbarsChanged;
-                WinTaskbarService.Instance.StartMonitoring();
+                WinTaskbarService.Instance.Start();
             }
 
             // on a timer, since explorer.exe builds its taskbar island at no fixed point after a restart; the same tick
@@ -253,7 +253,7 @@ namespace FluentTaskbarKit.Taskbar
             if (!_isFollower)
             {
                 WinTaskbarService.Instance.TaskbarsChanged -= OnTaskbarsChanged;
-                WinTaskbarService.Instance.StopMonitoring();
+                WinTaskbarService.Instance.Stop();
             }
 
             _zOrderTimer?.Stop();
@@ -287,12 +287,12 @@ namespace FluentTaskbarKit.Taskbar
             {
                 if (_isFollower) return;
 
-                App.HideAttached();
+                WidgetContent.HideAttached();
                 _host.Recreate(restoreFlyout: false);
                 return;
             }
 
-            App.HideAttached();
+            WidgetContent.HideAttached();
             PositionOnTaskbar();
         }
 
@@ -324,7 +324,7 @@ namespace FluentTaskbarKit.Taskbar
         }
 
         // a new choice of monitors: a new first taskbar rebuilds the lead there, otherwise only the followers change
-        internal void OnMonitorsChanged()
+        internal void ApplyMonitors()
         {
             this.DispatcherQueue.TryEnqueue(() =>
             {
@@ -333,7 +333,7 @@ namespace FluentTaskbarKit.Taskbar
                 var targetTaskbar = FindTargetTaskbar(WinTaskbarService.Instance.DiscoverNow());
                 if (targetTaskbar != null && targetTaskbar.Hwnd != _taskbarHwnd)
                 {
-                    App.HideAttached();
+                    WidgetContent.HideAttached();
                     _host.Recreate(restoreFlyout: false);
                     return;
                 }
@@ -376,7 +376,7 @@ namespace FluentTaskbarKit.Taskbar
                     follower._followerTaskbarHwnd = taskbar.Hwnd;
                     follower._embedAttempt = 0;
                     follower._embedGaveUp = false;
-                    App.OnRenderingActiveChanged(follower, true);
+                    WidgetContent.OnRenderingActiveChanged(follower, true);
                     follower._appWindow.Show(false);
                     follower.EmbedIntoTaskbar();
                 }
@@ -400,7 +400,7 @@ namespace FluentTaskbarKit.Taskbar
                 return;
             }
 
-            App.OnRenderingActiveChanged(follower, false);
+            WidgetContent.OnRenderingActiveChanged(follower, false);
             follower.StopTrackingTaskbar();
 
             if (follower._taskbarHwnd != IntPtr.Zero)

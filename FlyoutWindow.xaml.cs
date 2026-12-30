@@ -498,7 +498,7 @@ namespace FluentTaskbarKit
         private void EnsureBehindTaskbarZOrder()
         {
             var taskbarHwnd = _placement.TaskbarHwnd;
-            if (taskbarHwnd == IntPtr.Zero) taskbarHwnd = FindWindow(TaskbarClassName, null);
+            if (taskbarHwnd == IntPtr.Zero) taskbarHwnd = FindWindow(Taskbar.NativeMethods.TaskbarClassName, null);
             if (taskbarHwnd != IntPtr.Zero) MoveBehind(taskbarHwnd);
         }
 

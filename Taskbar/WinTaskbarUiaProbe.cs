@@ -27,7 +27,6 @@ namespace FluentTaskbarKit.Taskbar
         // confirmed against live UIA tree dumps
         // TaskbarFrame is an AutomationId, TrayNotifyWnd a classic Win32 child class name
         private const string TaskbarFrameAutomationId = "TaskbarFrame";
-        private const string TrayClassName = "TrayNotifyWnd";
         private const string WidgetsButtonAutomationId = "WidgetsButton";
 
         // the children of TaskbarFrame that are buttons: start, search and task view, then one per app
@@ -168,7 +167,7 @@ namespace FluentTaskbarKit.Taskbar
 
                 return new WinTaskbarUiaSnapshot(
                     Frame: ToUiaElement(FindDescendant(automation, root, UIA_PropertyIds.UIA_AutomationIdPropertyId, TaskbarFrameAutomationId)),
-                    Tray: ToUiaElement(FindDescendant(automation, root, UIA_PropertyIds.UIA_ClassNamePropertyId, TrayClassName)),
+                    Tray: ToUiaElement(FindDescendant(automation, root, UIA_PropertyIds.UIA_ClassNamePropertyId, NativeMethods.TrayClassName)),
                     WidgetsButton: ToUiaElement(FindDescendant(automation, root, UIA_PropertyIds.UIA_AutomationIdPropertyId, WidgetsButtonAutomationId))
                 );
             }

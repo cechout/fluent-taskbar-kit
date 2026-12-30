@@ -47,7 +47,7 @@ namespace FluentTaskbarKit.Taskbar
         }
 
         // starts the polling loop on a worker
-        public void StartMonitoring()
+        public void Start()
         {
             if (_cts != null) return;
 
@@ -56,7 +56,7 @@ namespace FluentTaskbarKit.Taskbar
         }
 
         // cancels the polling loop and waits up to 2 s for it to end
-        public void StopMonitoring()
+        public void Stop()
         {
             if (_cts == null) return;
 
@@ -124,13 +124,13 @@ namespace FluentTaskbarKit.Taskbar
         {
             var result = new List<WinTaskbarInfo>();
 
-            foreach (var hwnd in FindAllWindowsByClass("Shell_TrayWnd"))
+            foreach (var hwnd in FindAllWindowsByClass(NativeMethods.TaskbarClassName))
             {
                 var info = BuildTaskbarInfo(hwnd);
                 if (info != null) result.Add(info);
             }
 
-            foreach (var hwnd in FindAllWindowsByClass("Shell_SecondaryTrayWnd"))
+            foreach (var hwnd in FindAllWindowsByClass(NativeMethods.SecondaryTaskbarClassName))
             {
                 var info = BuildTaskbarInfo(hwnd);
                 if (info != null) result.Add(info);

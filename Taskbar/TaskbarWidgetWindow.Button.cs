@@ -33,12 +33,12 @@ namespace FluentTaskbarKit.Taskbar
         // === fields ===
 
         // the composition visuals of the template layers, see EnsureCompositionElements
-        private Visual? _backgroundVisual;
-        private Visual? _pressedVisual;
+        private Visual? _hoverFillVisual;
+        private Visual? _pressedFillVisual;
         private Visual? _pressedStrokeVisual;
-        private Visual? _activeHoverVisual;
-        private Visual? _activePressedVisual;
-        private Visual? _strokeVisual;
+        private Visual? _activeHoverFillVisual;
+        private Visual? _activePressedFillVisual;
+        private Visual? _hoverStrokeVisual;
         private Visual? _activeHoverStrokeVisual;
         private Visual? _activePressedStrokeVisual;
         private Visual? _contentVisual;
@@ -74,57 +74,25 @@ namespace FluentTaskbarKit.Taskbar
         // UpdateVisualState
         private void EnsureCompositionElements()
         {
-            if (_backgroundVisual != null) return;
+            if (_hoverFillVisual != null) return;
 
             TaskbarButton.ApplyTemplate();
 
-            var bgBorder = FindVisualChild<Border>(TaskbarButton, "BackgroundBorder");
-            var pressedBorder = FindVisualChild<Border>(TaskbarButton, "PressedBorder");
-            var pressedStrokeBorder = FindVisualChild<Border>(TaskbarButton, "PressedStrokeBorder");
-            var activeHoverBorder = FindVisualChild<Border>(TaskbarButton, "ActiveHoverBorder");
-            var activePressedBorder = FindVisualChild<Border>(TaskbarButton, "ActivePressedBorder");
-            var strokeBorder = FindVisualChild<Border>(TaskbarButton, "StrokeBorder");
-            var activeHoverStrokeBorder = FindVisualChild<Border>(TaskbarButton, "ActiveHoverStrokeBorder");
-            var activePressedStrokeBorder = FindVisualChild<Border>(TaskbarButton, "ActivePressedStrokeBorder");
-            var contentPresenter = FindVisualChild<ContentPresenter>(TaskbarButton, "ContentPresenter");
+            Visual? LayerVisual(string name) =>
+                FindVisualChild<FrameworkElement>(TaskbarButton, name) is FrameworkElement layer
+                    ? ElementCompositionPreview.GetElementVisual(layer)
+                    : null;
 
-            if (bgBorder != null)
-            {
-                _backgroundVisual = ElementCompositionPreview.GetElementVisual(bgBorder);
-                _compositor = _backgroundVisual?.Compositor;
-            }
-            if (pressedBorder != null)
-            {
-                _pressedVisual = ElementCompositionPreview.GetElementVisual(pressedBorder);
-            }
-            if (pressedStrokeBorder != null)
-            {
-                _pressedStrokeVisual = ElementCompositionPreview.GetElementVisual(pressedStrokeBorder);
-            }
-            if (activeHoverBorder != null)
-            {
-                _activeHoverVisual = ElementCompositionPreview.GetElementVisual(activeHoverBorder);
-            }
-            if (activePressedBorder != null)
-            {
-                _activePressedVisual = ElementCompositionPreview.GetElementVisual(activePressedBorder);
-            }
-            if (strokeBorder != null)
-            {
-                _strokeVisual = ElementCompositionPreview.GetElementVisual(strokeBorder);
-            }
-            if (activeHoverStrokeBorder != null)
-            {
-                _activeHoverStrokeVisual = ElementCompositionPreview.GetElementVisual(activeHoverStrokeBorder);
-            }
-            if (activePressedStrokeBorder != null)
-            {
-                _activePressedStrokeVisual = ElementCompositionPreview.GetElementVisual(activePressedStrokeBorder);
-            }
-            if (contentPresenter != null)
-            {
-                _contentVisual = ElementCompositionPreview.GetElementVisual(contentPresenter);
-            }
+            _hoverFillVisual = LayerVisual("HoverFill");
+            _pressedFillVisual = LayerVisual("PressedFill");
+            _activeHoverFillVisual = LayerVisual("ActiveHoverFill");
+            _activePressedFillVisual = LayerVisual("ActivePressedFill");
+            _hoverStrokeVisual = LayerVisual("HoverStroke");
+            _pressedStrokeVisual = LayerVisual("PressedStroke");
+            _activeHoverStrokeVisual = LayerVisual("ActiveHoverStroke");
+            _activePressedStrokeVisual = LayerVisual("ActivePressedStroke");
+            _contentVisual = LayerVisual("ContentPresenter");
+            _compositor = _hoverFillVisual?.Compositor;
         }
 
         // the look of the button for hover, press and an open flyout, as fades between the layers of its template
@@ -148,56 +116,56 @@ namespace FluentTaskbarKit.Taskbar
 
                 if (_isPressed)
                 {
-                    AnimateVisualOpacity(_backgroundVisual, 0.0f, PressDurationMs);
-                    AnimateVisualOpacity(_activeHoverVisual, 0.0f, PressDurationMs);
-                    AnimateVisualOpacity(_activePressedVisual, 0.0f, PressDurationMs);
-                    AnimateVisualOpacity(_pressedVisual, 1.0f, PressDurationMs);
-                    // the pressed border snaps while the fill crossfades; StrokeBorder is off here, it
+                    AnimateVisualOpacity(_hoverFillVisual, 0.0f, PressDurationMs);
+                    AnimateVisualOpacity(_activeHoverFillVisual, 0.0f, PressDurationMs);
+                    AnimateVisualOpacity(_activePressedFillVisual, 0.0f, PressDurationMs);
+                    AnimateVisualOpacity(_pressedFillVisual, 1.0f, PressDurationMs);
+                    // the pressed border snaps while the fill crossfades; HoverStroke is off here, it
                     // would shift the pressed target
                     AnimateVisualOpacity(_pressedStrokeVisual, 1.0f, Dur(PressDurationMs));
-                    AnimateVisualOpacity(_strokeVisual, 0.0f, Dur(PressDurationMs));
+                    AnimateVisualOpacity(_hoverStrokeVisual, 0.0f, Dur(PressDurationMs));
                 }
                 else if (_isPointerOver)
                 {
-                    AnimateVisualOpacity(_backgroundVisual, 1.0f, HoverBackgroundDurationMs, HoverBackgroundDelayMs);
-                    AnimateVisualOpacity(_activeHoverVisual, 0.0f, HoverBackgroundDurationMs);
-                    AnimateVisualOpacity(_activePressedVisual, 0.0f, HoverBackgroundDurationMs);
-                    AnimateVisualOpacity(_pressedVisual, 0.0f, HoverBackgroundDurationMs);
+                    AnimateVisualOpacity(_hoverFillVisual, 1.0f, HoverBackgroundDurationMs, HoverBackgroundDelayMs);
+                    AnimateVisualOpacity(_activeHoverFillVisual, 0.0f, HoverBackgroundDurationMs);
+                    AnimateVisualOpacity(_activePressedFillVisual, 0.0f, HoverBackgroundDurationMs);
+                    AnimateVisualOpacity(_pressedFillVisual, 0.0f, HoverBackgroundDurationMs);
                     AnimateVisualOpacity(_pressedStrokeVisual, 0.0f, Dur(PressDurationMs));
-                    AnimateVisualOpacity(_strokeVisual, 1.0f, Dur(HoverStrokeDurationMs));
+                    AnimateVisualOpacity(_hoverStrokeVisual, 1.0f, Dur(HoverStrokeDurationMs));
                 }
                 else
                 {
-                    AnimateVisualOpacity(_backgroundVisual, 0.0f, ExitBackgroundDurationMs);
-                    AnimateVisualOpacity(_activeHoverVisual, 0.0f, ExitBackgroundDurationMs);
-                    AnimateVisualOpacity(_activePressedVisual, 0.0f, ExitBackgroundDurationMs);
-                    AnimateVisualOpacity(_pressedVisual, 0.0f, ExitBackgroundDurationMs);
+                    AnimateVisualOpacity(_hoverFillVisual, 0.0f, ExitBackgroundDurationMs);
+                    AnimateVisualOpacity(_activeHoverFillVisual, 0.0f, ExitBackgroundDurationMs);
+                    AnimateVisualOpacity(_activePressedFillVisual, 0.0f, ExitBackgroundDurationMs);
+                    AnimateVisualOpacity(_pressedFillVisual, 0.0f, ExitBackgroundDurationMs);
                     AnimateVisualOpacity(_pressedStrokeVisual, 0.0f, Dur(PressDurationMs));
-                    AnimateVisualOpacity(_strokeVisual, 0.0f, Dur(ExitStrokeDurationMs));
+                    AnimateVisualOpacity(_hoverStrokeVisual, 0.0f, Dur(ExitStrokeDurationMs));
                 }
             }
             else
             {
                 // flyout open
-                AnimateVisualOpacity(_strokeVisual, 0.0f, Dur(ExitStrokeDurationMs));
+                AnimateVisualOpacity(_hoverStrokeVisual, 0.0f, Dur(ExitStrokeDurationMs));
                 AnimateVisualOpacity(_pressedStrokeVisual, 0.0f, Dur(PressDurationMs));
 
                 if (_isPressed)
                 {
-                    AnimateVisualOpacity(_backgroundVisual, 0.0f, PressDurationMs);
-                    AnimateVisualOpacity(_activeHoverVisual, 0.0f, PressDurationMs);
-                    AnimateVisualOpacity(_activePressedVisual, 1.0f, PressDurationMs);
-                    AnimateVisualOpacity(_pressedVisual, 0.0f, PressDurationMs);
+                    AnimateVisualOpacity(_hoverFillVisual, 0.0f, PressDurationMs);
+                    AnimateVisualOpacity(_activeHoverFillVisual, 0.0f, PressDurationMs);
+                    AnimateVisualOpacity(_activePressedFillVisual, 1.0f, PressDurationMs);
+                    AnimateVisualOpacity(_pressedFillVisual, 0.0f, PressDurationMs);
 
                     AnimateVisualOpacity(_activeHoverStrokeVisual, 0.0f, Dur(PressDurationMs));
                     AnimateVisualOpacity(_activePressedStrokeVisual, 1.0f, Dur(PressDurationMs));
                 }
                 else if (_isPointerOver)
                 {
-                    AnimateVisualOpacity(_backgroundVisual, 0.0f, HoverBackgroundDurationMs, HoverBackgroundDelayMs);
-                    AnimateVisualOpacity(_activeHoverVisual, 1.0f, HoverBackgroundDurationMs, HoverBackgroundDelayMs);
-                    AnimateVisualOpacity(_activePressedVisual, 0.0f, HoverBackgroundDurationMs);
-                    AnimateVisualOpacity(_pressedVisual, 0.0f, HoverBackgroundDurationMs);
+                    AnimateVisualOpacity(_hoverFillVisual, 0.0f, HoverBackgroundDurationMs, HoverBackgroundDelayMs);
+                    AnimateVisualOpacity(_activeHoverFillVisual, 1.0f, HoverBackgroundDurationMs, HoverBackgroundDelayMs);
+                    AnimateVisualOpacity(_activePressedFillVisual, 0.0f, HoverBackgroundDurationMs);
+                    AnimateVisualOpacity(_pressedFillVisual, 0.0f, HoverBackgroundDurationMs);
 
                     AnimateVisualOpacity(_activeHoverStrokeVisual, 1.0f, Dur(HoverStrokeDurationMs));
                     AnimateVisualOpacity(_activePressedStrokeVisual, 0.0f, Dur(HoverStrokeDurationMs));
@@ -205,12 +173,12 @@ namespace FluentTaskbarKit.Taskbar
                 else
                 {
                     // active rest; looks like hover
-                    AnimateVisualOpacity(_backgroundVisual, 1.0f, ExitBackgroundDurationMs);
-                    AnimateVisualOpacity(_activeHoverVisual, 0.0f, ExitBackgroundDurationMs);
-                    AnimateVisualOpacity(_activePressedVisual, 0.0f, ExitBackgroundDurationMs);
-                    AnimateVisualOpacity(_pressedVisual, 0.0f, ExitBackgroundDurationMs);
+                    AnimateVisualOpacity(_hoverFillVisual, 1.0f, ExitBackgroundDurationMs);
+                    AnimateVisualOpacity(_activeHoverFillVisual, 0.0f, ExitBackgroundDurationMs);
+                    AnimateVisualOpacity(_activePressedFillVisual, 0.0f, ExitBackgroundDurationMs);
+                    AnimateVisualOpacity(_pressedFillVisual, 0.0f, ExitBackgroundDurationMs);
 
-                    AnimateVisualOpacity(_strokeVisual, 1.0f, Dur(ExitStrokeDurationMs));
+                    AnimateVisualOpacity(_hoverStrokeVisual, 1.0f, Dur(ExitStrokeDurationMs));
                     AnimateVisualOpacity(_activeHoverStrokeVisual, 0.0f, Dur(ExitStrokeDurationMs));
                     AnimateVisualOpacity(_activePressedStrokeVisual, 0.0f, Dur(ExitStrokeDurationMs));
                 }
@@ -313,7 +281,7 @@ namespace FluentTaskbarKit.Taskbar
 
             // skip all drag bookkeeping while the position is locked or follows the tray; press feedback and
             // the click that toggles stay live
-            if (!App.IsPositionLocked && !App.IsBeforeTray && NativeMethods.GetCursorPos(out var cursorPos))
+            if (!WidgetContent.IsPositionLocked && !WidgetContent.IsBeforeTray && NativeMethods.GetCursorPos(out var cursorPos))
             {
                 _dragTaskbar = FindTargetTaskbar(WinTaskbarService.Instance.DiscoverNow());
                 bool isVertical = _dragTaskbar?.IsVertical ?? false;
@@ -357,7 +325,7 @@ namespace FluentTaskbarKit.Taskbar
 
             if (_isDragging && _dragTaskbar != null)
             {
-                double scale = (_dragTaskbar.Dpi > 0 ? _dragTaskbar.Dpi : 96.0) / 96.0;
+                double scale = _dragTaskbar.Scale;
                 int barStart = isVertical ? _dragTaskbar.Rect.Y : _dragTaskbar.Rect.X;
                 int lengthPx = isVertical ? _currentScreenRect.Height : _currentScreenRect.Width;
                 int currentAlong = isVertical ? _currentScreenRect.Y : _currentScreenRect.X;
@@ -382,7 +350,14 @@ namespace FluentTaskbarKit.Taskbar
         {
             if (_isDragging && e != null)
             {
-                try { TaskbarButton.ReleasePointerCapture(e.Pointer); } catch { }
+                try
+                {
+                    TaskbarButton.ReleasePointerCapture(e.Pointer);
+                }
+                catch
+                {
+                    // the capture is already gone
+                }
             }
 
             EndDrag();
@@ -426,7 +401,7 @@ namespace FluentTaskbarKit.Taskbar
                 return;
             }
 
-            App.OnClick(this);
+            WidgetContent.OnClick(this);
         }
 
 
@@ -463,7 +438,7 @@ namespace FluentTaskbarKit.Taskbar
             if (taskButtons is not RectInt32 buttons) return;
 
             bool isVertical = _dragTaskbar.IsVertical;
-            double scale = (_dragTaskbar.Dpi > 0 ? _dragTaskbar.Dpi : 96.0) / 96.0;
+            double scale = _dragTaskbar.Scale;
             int barStart = isVertical ? _dragTaskbar.Rect.Y : _dragTaskbar.Rect.X;
             int offsetPx = (isVertical ? _currentScreenRect.Y : _currentScreenRect.X) - barStart;
             int lengthPx = isVertical ? _currentScreenRect.Height : _currentScreenRect.Width;

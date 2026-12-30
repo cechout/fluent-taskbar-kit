@@ -31,8 +31,13 @@ namespace FluentTaskbarKit.Taskbar
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
+        private const uint MB_ICONERROR = 0x00000010; // with the OK button, which is 0
+
 
         // === constants ===
+
+        // where the window waits before it is embedded, in px; outside every screen
+        private const int OffScreenPx = -10000;
 
         // embedding can fail transiently (start menu open, another app mid-embed), so it is retried before reporting
         private const int MaxEmbedAttempts = 5;
@@ -49,7 +54,7 @@ namespace FluentTaskbarKit.Taskbar
         private bool _isEmbedded; // a child of the taskbar now
         private bool _embedGaveUp; // every embed attempt failed
         private int _embedAttempt;
-        private bool _isClosed = false; // SafeDestroy ran
+        private bool _isClosed; // SafeDestroy ran
         private bool _isOrphaned; // the HWND died with explorer.exe; Hide and Close must not reach this window
 
         // only on a window a rebuild creates (and on a follower):
@@ -60,10 +65,10 @@ namespace FluentTaskbarKit.Taskbar
 
         // the widget this window belongs to, with the followers and the hidden windows
         private readonly TaskbarWidgetHost _host;
-        private ITaskbarWidgetContent App => _host.Content; // what the app puts into the widget
+        private ITaskbarWidgetContent WidgetContent => _host.Content; // what the app puts into the widget
 
         // a follower sits on another chosen taskbar (SyncFollowers); a removed one is hidden and kept for reuse, like
-        // TaskbarWidgetHost.Retained (see the memory leak note at AppWindow_Closing)
+        // TaskbarWidgetHost.RetainedLead (see the memory leak note at AppWindow_Closing)
         private readonly bool _isFollower;
         private IntPtr _followerTaskbarHwnd; // the taskbar a follower sits on
 
@@ -131,8 +136,8 @@ namespace FluentTaskbarKit.Taskbar
                 if (!_isFollower) _host.Lead = this;
 
                 Generation = _host.Generation;
-                AutomationProperties.SetName(TaskbarButton, App.Name);
-                ContentElement = App.CreateContent(this);
+                AutomationProperties.SetName(TaskbarButton, WidgetContent.Name);
+                ContentElement = WidgetContent.CreateContent(this);
                 TaskbarButton.Content = ContentElement;
 
                 _appWindow = this.AppWindow;
@@ -159,7 +164,7 @@ namespace FluentTaskbarKit.Taskbar
                 this.SystemBackdrop = new TransparentTintBackdrop();
 
                 // off screen before the first activation, so no frame flashes on the desktop
-                _appWindow.Move(new Windows.Graphics.PointInt32(-10000, -10000));
+                _appWindow.Move(new Windows.Graphics.PointInt32(OffScreenPx, OffScreenPx));
 
                 _appWindow.Closing += AppWindow_Closing;
 
@@ -184,33 +189,21 @@ namespace FluentTaskbarKit.Taskbar
                 };
 
                 // embedding is queued right away and again on Loaded, so a cold start never misses it
-                ((FrameworkElement)this.Content).Loaded += (s, e) =>
+                void EmbedOnce()
                 {
-                    if (!_isEmbedded && !_embedGaveUp)
-                    {
-                        EmbedIntoTaskbar();
-                    }
-                };
-
-                this.DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (!_isEmbedded && !_embedGaveUp)
-                    {
-                        EmbedIntoTaskbar();
-                    }
-                });
-
-                if (!_isFollower)
-                {
-                    _host.Lead = this;
-                    _host.RaiseStateChanged();
+                    if (!_isEmbedded && !_embedGaveUp) EmbedIntoTaskbar();
                 }
+
+                ((FrameworkElement)this.Content).Loaded += (s, e) => EmbedOnce();
+                this.DispatcherQueue.TryEnqueue(EmbedOnce);
+
+                if (!_isFollower) _host.RaiseStateChanged();
 
                 this.Activate();
             }
             catch (Exception ex)
             {
-                ShowErrorMessage(App.Name, App.GetInitFailedMessage(ex));
+                ShowErrorMessage(WidgetContent.Name, WidgetContent.GetInitFailedMessage(ex));
             }
         }
 
@@ -250,19 +243,14 @@ namespace FluentTaskbarKit.Taskbar
                 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-trackmouseevent
                 _nonActivatingMonitor.WindowMessageReceived += (s, e) =>
                 {
-                    const uint WM_SETCURSOR = 0x0020;
-                    const uint WM_MOUSEMOVE = 0x0200;
-                    const uint WM_MOUSELEAVE = 0x02A3;
-                    const uint WM_NCDESTROY = 0x0082;
-
                     // explorer.exe died and took its child with it; our own destroy always sets _isClosed first
-                    if (e.Message.MessageId == WM_NCDESTROY && !_isClosed)
+                    if (e.Message.MessageId == NativeMethods.WM_NCDESTROY && !_isClosed)
                     {
                         _isOrphaned = true;
                         return;
                     }
 
-                    if (e.Message.MessageId == WM_SETCURSOR || e.Message.MessageId == WM_MOUSEMOVE)
+                    if (e.Message.MessageId == NativeMethods.WM_SETCURSOR || e.Message.MessageId == NativeMethods.WM_MOUSEMOVE)
                     {
                         if (!_isPointerOver)
                         {
@@ -280,7 +268,7 @@ namespace FluentTaskbarKit.Taskbar
                             });
                         }
                     }
-                    else if (e.Message.MessageId == WM_MOUSELEAVE)
+                    else if (e.Message.MessageId == NativeMethods.WM_MOUSELEAVE)
                     {
                         if (_isPointerOver)
                         {
@@ -315,7 +303,10 @@ namespace FluentTaskbarKit.Taskbar
                                 visual.Opacity = TaskbarStartupStartOpacity;
                             }
                         }
-                        catch { }
+                        catch
+                        {
+                            // no visual yet; the button stays visible until the startup animation
+                        }
                     }
 
                     // the startup animation, after TaskbarStartupDelayMs
@@ -344,7 +335,7 @@ namespace FluentTaskbarKit.Taskbar
 
                 bool restoreFlyout = _restoreFlyoutAfterEmbed;
                 _restoreFlyoutAfterEmbed = false;
-                App.OnLeadEmbedded(this, restoreFlyout);
+                WidgetContent.OnLeadEmbedded(this, restoreFlyout);
 
                 SyncFollowers();
             }
@@ -382,14 +373,14 @@ namespace FluentTaskbarKit.Taskbar
                 if (_isFollower) return; // the lead and its message stand for the widget
 
                 _host.RaiseStateChanged();
-                ShowErrorMessage(App.Name, App.GetEmbedFailedMessage(MaxEmbedAttempts, reason));
+                ShowErrorMessage(WidgetContent.Name, WidgetContent.GetEmbedFailedMessage(MaxEmbedAttempts, reason));
             }
         }
 
         // an error message box owned by the widget window
         private void ShowErrorMessage(string title, string message)
         {
-            MessageBoxW(_hwnd, message, title, 0x00000010); // MB_OK | MB_ICONERROR
+            MessageBoxW(_hwnd, message, title, MB_ICONERROR);
         }
 
 
@@ -401,7 +392,7 @@ namespace FluentTaskbarKit.Taskbar
         {
             CancelAnimatedClose();
             configure?.Invoke(this);
-            App.OnRenderingActiveChanged(this, true);
+            WidgetContent.OnRenderingActiveChanged(this, true);
 
             // never embedded or gave up: reset the attempts and embed again
             if (!_isEmbedded || _embedGaveUp)
@@ -419,13 +410,13 @@ namespace FluentTaskbarKit.Taskbar
             _host.RaiseStateChanged();
         }
 
-        // the hidden TaskbarWidgetHost.Retained comes back as the lead (same pattern as the desktop widget of the app)
+        // the hidden TaskbarWidgetHost.RetainedLead comes back as the lead (same pattern as the desktop widget of the app)
         internal void ShowRetained(Action<TaskbarWidgetWindow>? configure)
         {
             _embedAttempt = 0;
             _embedGaveUp = false;
             configure?.Invoke(this);
-            App.OnRenderingActiveChanged(this, true);
+            WidgetContent.OnRenderingActiveChanged(this, true);
 
             // detached on hide, so this embeds again rather than just showing
             _appWindow.Show(false);
@@ -451,7 +442,7 @@ namespace FluentTaskbarKit.Taskbar
             if (_isEmbedded && !_isOrphaned && HasLength(_currentScreenRect) && !_isContentFadedOut)
             {
                 _isClosingAnimated = true;
-                App.HideAttached();
+                WidgetContent.HideAttached();
 
                 foreach (var follower in _host.Followers)
                 {
@@ -484,10 +475,10 @@ namespace FluentTaskbarKit.Taskbar
         }
 
         // hides the widget without the exit:
-        // the lead is kept as TaskbarWidgetHost.Retained, the followers as spares
+        // the lead is kept as TaskbarWidgetHost.RetainedLead, the followers as spares
         private void CloseWidgetNow()
         {
-            App.HideAttached();
+            WidgetContent.HideAttached();
 
             // hidden while explorer.exe is down: a dead window cannot be hidden or reused, so it is dropped
             if (_isOrphaned)
@@ -506,10 +497,10 @@ namespace FluentTaskbarKit.Taskbar
             }
 
             _host.Lead = null;
-            _host.Retained = this;
+            _host.RetainedLead = this;
 
-            App.OnRenderingActiveChanged(this, false);
-            App.OnHidden();
+            WidgetContent.OnRenderingActiveChanged(this, false);
+            WidgetContent.OnHidden();
             StopTrackingTaskbar();
 
             if (_taskbarHwnd != IntPtr.Zero)
@@ -528,16 +519,16 @@ namespace FluentTaskbarKit.Taskbar
         // the open state and every drag offset go to the app; a follower saves the offsets only
         private void SaveWindowState(bool wasOpen = true)
         {
-            App.SaveState(_isFollower ? null : wasOpen, _host.OffsetsDip);
+            WidgetContent.SaveState(_isFollower ? null : wasOpen, _host.OffsetsDip);
         }
 
         // --- memory leak: TaskbarWidgetWindow never released after close ---
         // problem: WinUI 3 never releases a closed secondary Window (confirmed, still open, even with empty content):
         // https://github.com/microsoft/microsoft-ui-xaml/issues/9063
-        // fix: hide instead of closing and keep the instance as TaskbarWidgetHost.Retained
+        // fix: hide instead of closing and keep the instance as TaskbarWidgetHost.RetainedLead
         private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
         {
-            // SafeDestroy is closing for real; a closed window must not land in TaskbarWidgetHost.Retained
+            // SafeDestroy is closing for real; a closed window must not land in TaskbarWidgetHost.RetainedLead
             // for TaskbarWidgetHost.Show to reuse
             if (_isClosed) return;
 
@@ -564,15 +555,21 @@ namespace FluentTaskbarKit.Taskbar
             {
                 StopTrackingTaskbar();
             }
-            catch { }
+            catch
+            {
+                // a window that is half gone may throw; the teardown goes on
+            }
 
             // detached first, or AppWindow_Closing cancels the Close below and brings this
-            // window back as TaskbarWidgetHost.Retained
+            // window back as TaskbarWidgetHost.RetainedLead
             try
             {
                 _appWindow.Closing -= AppWindow_Closing;
             }
-            catch { }
+            catch
+            {
+                // a window that is half gone may throw; the teardown goes on
+            }
 
             // --- workaround: Window.Close on a window whose HWND is already gone ---
             // problem: the embedded widget is a child of Shell_TrayWnd, so an explorer.exe restart destroys it from the
@@ -603,7 +600,10 @@ namespace FluentTaskbarKit.Taskbar
                     _isEmbedded = false;
                 }
             }
-            catch { }
+            catch
+            {
+                // a window that is half gone may throw; the teardown goes on
+            }
 
             try
             {
@@ -618,7 +618,10 @@ namespace FluentTaskbarKit.Taskbar
                 _nonActivatingMonitor = null;
                 this.Close();
             }
-            catch { }
+            catch
+            {
+                // a window that is half gone may throw; the teardown goes on
+            }
         }
 
 
